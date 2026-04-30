@@ -12,7 +12,7 @@ export default function Home() {
     if (state.token) {
       router.replace('/dashboard');
     } else {
-      router.replace('/login');
+      router.replace('/home.html');
     }
   }, [state.token, router]);
 
