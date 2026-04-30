@@ -78,7 +78,7 @@ export default function TabAnalysis() {
     <div className="animate-fade-up">
       <div className="page-header">
         <h1>AI Analysis</h1>
-        <p>Powered by Cerebras · Llama 3.1 8B · deterministic (temp=0.0)</p>
+        <p>AI-powered analysis of your product feedback</p>
       </div>
 
       {/* KPIs */}
@@ -138,7 +138,7 @@ export default function TabAnalysis() {
           style={{ width: '100%', justifyContent: 'center', flexDirection: 'column', gap: 2, padding: loading ? '10px 16px' : undefined }}>
           <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             {loading && <span className="spinner" />}
-            {loading ? 'Analysing with Cerebras AI…' : 'Run Analysis'}
+            {loading ? 'Analysing…' : 'Run Analysis'}
           </span>
           {loading && (
             <span style={{ fontSize: 11, fontWeight: 400, opacity: 0.75 }}>~15 seconds · up to 3 retries on failure</span>
