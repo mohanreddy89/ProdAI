@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>ProdAI LinkedIn Banner Generator</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      margin: 0;
+      background: #0f0b2e;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      font-family: 'Inter', sans-serif;
+      gap: 24px;
+      padding: 32px 16px;
+      box-sizing: border-box;
+    }
+    h1 { color: #fff; font-size: 16px; font-weight: 600; letter-spacing: -0.02em; margin: 0; opacity: 0.7; }
+    .label { color: rgba(255,255,255,0.4); font-size: 12px; font-weight: 500; margin: 0; }
+    .canvas-wrap {
+      width: 100%;
+      max-width: 900px;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 24px 72px rgba(91,76,245,0.45);
+    }
+    canvas { display: block; width: 100%; height: auto; }
+    .btns { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+    button {
+      padding: 12px 28px;
+      background: #5B4CF5;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      font-family: 'Inter', sans-serif;
+      cursor: pointer;
+      letter-spacing: -0.01em;
+      transition: background 0.15s, transform 0.1s;
+      box-shadow: 0 4px 16px rgba(91,76,245,0.35);
+    }
+    button:hover { background: #4a3ce5; transform: translateY(-1px); }
+    button.sm {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.12);
+      padding: 10px 20px;
+      font-size: 13px;
+      box-shadow: none;
+    }
+    button.sm:hover { background: rgba(255,255,255,0.14); }
+  </style>
+</head>
+<body>
+  <h1>ProdAI — LinkedIn Banner</h1>
+  <p class="label">1584 × 396 px · Official LinkedIn dimensions</p>
+
+  <div class="canvas-wrap">
+    <canvas id="c" width="1584" height="396"></canvas>
+  </div>
+
+  <div class="btns">
+    <button onclick="download('jpeg')">Download JPEG</button>
+    <button class="sm" onclick="download('png')">Download PNG</button>
+  </div>
+
+  <script>
+    const W = 1584, H = 396;
+
+    function draw() {
+      const canvas = document.getElementById('c');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+
+      // ── Background gradient ──
+      const bg = ctx.createLinearGradient(0, 0, W * 0.65, H);
+      bg.addColorStop(0, '#1a1240');
+      bg.addColorStop(0.55, '#0f0b2e');
+      bg.addColorStop(1, '#0a1628');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      // ── Radial glow left (purple) ──
+      const glowL = ctx.createRadialGradient(W * 0.18, H * 0.4, 0, W * 0.18, H * 0.4, W * 0.28);
+      glowL.addColorStop(0, 'rgba(91,76,245,0.32)');
+      glowL.addColorStop(1, 'transparent');
+      ctx.fillStyle = glowL;
+      ctx.fillRect(0, 0, W, H);
+
+      // ── Radial glow right (cyan) ──
+      const glowR = ctx.createRadialGradient(W * 0.88, H * 0.6, 0, W * 0.88, H * 0.6, W * 0.22);
+      glowR.addColorStop(0, 'rgba(0,229,160,0.10)');
+      glowR.addColorStop(1, 'transparent');
+      ctx.fillStyle = glowR;
+      ctx.fillRect(0, 0, W, H);
+
+      // ── Subtle centre glow ──
+      const glowC = ctx.createRadialGradient(W * 0.5, H * 0.5, 0, W * 0.5, H * 0.5, W * 0.32);
+      glowC.addColorStop(0, 'rgba(91,76,245,0.08)');
+      glowC.addColorStop(1, 'transparent');
+      ctx.fillStyle = glowC;
+      ctx.fillRect(0, 0, W, H);
+
+      // ── Grid dots ──
+      ctx.fillStyle = 'rgba(255,255,255,0.035)';
+      const step = H / 9;
+      for (let x = step * 0.5; x < W; x += step) {
+        for (let y = step * 0.5; y < H; y += step) {
+          ctx.beginPath();
+          ctx.arc(x, y, 1.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // ── Horizontal separator line (very subtle) ──
+      const sepGrad = ctx.createLinearGradient(0, 0, W, 0);
+      sepGrad.addColorStop(0, 'transparent');
+      sepGrad.addColorStop(0.2, 'rgba(91,76,245,0.18)');
+      sepGrad.addColorStop(0.8, 'rgba(91,76,245,0.18)');
+      sepGrad.addColorStop(1, 'transparent');
+      ctx.strokeStyle = sepGrad;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, H - 1);
+      ctx.lineTo(W, H - 1);
+      ctx.stroke();
+
+      // ══════════════════════════════════════════
+      // LEFT SECTION — logo mark + wordmark
+      // ══════════════════════════════════════════
+      const padLeft = H * 0.16;
+      const cx = padLeft;
+      const cy = H / 2;
+
+      // Logo mark
+      const markSize = H * 0.44;
+      const markX = cx;
+      const markY = cy - markSize / 2;
+      const markR = markSize * 0.22;
+
+      ctx.shadowColor = 'rgba(91,76,245,0.6)';
+      ctx.shadowBlur = markSize * 0.28;
+      ctx.shadowOffsetY = markSize * 0.04;
+
+      const markGrad = ctx.createLinearGradient(markX, markY, markX + markSize, markY + markSize);
+      markGrad.addColorStop(0, '#7C70F7');
+      markGrad.addColorStop(0.5, '#5B4CF5');
+      markGrad.addColorStop(1, '#4338e0');
+      ctx.fillStyle = markGrad;
+      ctx.beginPath();
+      roundRect(ctx, markX, markY, markSize, markSize, markR);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+
+      // Layers icon inside mark
+      const ic = markSize * 0.54;
+      const ix = markX + (markSize - ic) / 2;
+      const iy = markY + (markSize - ic) / 2;
+      const sc = ic / 24;
+      function pt(x, y) { return [ix + x * sc, iy + y * sc]; }
+
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // Top face polygon
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      const poly = [[12,2],[22,7],[12,12],[2,7]];
+      ctx.moveTo(...pt(poly[0][0], poly[0][1]));
+      poly.slice(1).forEach(p => ctx.lineTo(...pt(p[0], p[1])));
+      ctx.closePath();
+      ctx.fill();
+
+      // Middle layer
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+      ctx.lineWidth = 1.8 * sc * (24 / 16);
+      ctx.beginPath();
+      ctx.moveTo(...pt(2, 12)); ctx.lineTo(...pt(12, 17)); ctx.lineTo(...pt(22, 12));
+      ctx.stroke();
+
+      // Bottom layer
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.beginPath();
+      ctx.moveTo(...pt(2, 17)); ctx.lineTo(...pt(12, 22)); ctx.lineTo(...pt(22, 17));
+      ctx.stroke();
+
+      // Sparkle dots on mark
+      const dotR = markSize * 0.06;
+      const dotX = markX + markSize * 0.82;
+      const dotY = markY + markSize * 0.18;
+      ctx.fillStyle = '#fff';
+      ctx.globalAlpha = 0.9;
+      ctx.beginPath(); ctx.arc(dotX, dotY, dotR, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.5;
+      ctx.beginPath(); ctx.arc(dotX + dotR * 1.8, dotY - dotR * 1.4, dotR * 0.55, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.3;
+      ctx.beginPath(); ctx.arc(dotX - dotR * 1.2, dotY - dotR * 2.0, dotR * 0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+
+      // Wordmark — right of logo mark
+      const wordX = markX + markSize + H * 0.07;
+      const wordY = cy + H * 0.07;
+      const prodSize = H * 0.235;
+
+      ctx.font = `800 ${prodSize}px 'Inter', sans-serif`;
+      const prodText = 'Prod', aiText = 'AI';
+      const fullW = ctx.measureText(prodText + aiText).width;
+      const prodW = ctx.measureText(prodText).width;
+
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText(prodText, wordX, wordY);
+
+      const aiGrad = ctx.createLinearGradient(wordX + prodW, wordY - prodSize, wordX + fullW, wordY);
+      aiGrad.addColorStop(0, '#7C70F7');
+      aiGrad.addColorStop(1, '#06b6d4');
+      ctx.fillStyle = aiGrad;
+      ctx.fillText(aiText, wordX + prodW, wordY);
+
+      // Tagline
+      const tagSize = H * 0.075;
+      const tagY = wordY + H * 0.13;
+      ctx.font = `500 ${tagSize}px 'Inter', sans-serif`;
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.fillText('AI WorkSpace for Product Managers', wordX, tagY);
+
+      // Accent line under tagline
+      const lineW = fullW * 0.55;
+      const lineY = tagY + H * 0.08;
+      const lineGrad = ctx.createLinearGradient(wordX, lineY, wordX + lineW, lineY);
+      lineGrad.addColorStop(0, 'rgba(91,76,245,0.7)');
+      lineGrad.addColorStop(1, 'transparent');
+      ctx.strokeStyle = lineGrad;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(wordX, lineY);
+      ctx.lineTo(wordX + lineW, lineY);
+      ctx.stroke();
+
+      // ══════════════════════════════════════════
+      // RIGHT SECTION — feature pills
+      // ══════════════════════════════════════════
+      const features = [
+        { icon: '⚡', label: 'PRD Generation' },
+        { icon: '📊', label: 'Roadmap Planning' },
+        { icon: '🎯', label: 'Sprint Insights' },
+        { icon: '🤖', label: 'AI Copilot' },
+      ];
+
+      const pillW = H * 0.78;
+      const pillH = H * 0.155;
+      const pillGap = H * 0.055;
+      const pillR = pillH * 0.38;
+      const pillStartX = W - pillW - H * 0.1;
+      const totalPillHeight = features.length * pillH + (features.length - 1) * pillGap;
+      let pillY = cy - totalPillHeight / 2;
+
+      features.forEach((f, i) => {
+        const px = pillStartX;
+        const py = pillY;
+
+        // Pill background
+        ctx.fillStyle = 'rgba(255,255,255,0.05)';
+        ctx.strokeStyle = 'rgba(91,76,245,0.3)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        roundRect(ctx, px, py, pillW, pillH, pillR);
+        ctx.fill();
+        ctx.stroke();
+
+        // Left accent bar
+        const barGrad = ctx.createLinearGradient(px, py, px, py + pillH);
+        barGrad.addColorStop(0, '#7C70F7');
+        barGrad.addColorStop(1, '#4338e0');
+        ctx.fillStyle = barGrad;
+        ctx.beginPath();
+        roundRect(ctx, px, py + pillH * 0.2, 3, pillH * 0.6, 1.5);
+        ctx.fill();
+
+        // Icon
+        const iconSize = pillH * 0.42;
+        ctx.font = `${iconSize}px sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(f.icon, px + pillH * 0.28, py + pillH / 2);
+
+        // Label
+        const lblSize = pillH * 0.32;
+        ctx.font = `600 ${lblSize}px 'Inter', sans-serif`;
+        ctx.fillStyle = 'rgba(255,255,255,0.88)';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(f.label, px + pillH * 0.28 + iconSize + H * 0.025, py + pillH / 2);
+
+        pillY += pillH + pillGap;
+      });
+
+      // ── Vertical divider between left content and pills ──
+      const divX = pillStartX - H * 0.08;
+      const divGrad = ctx.createLinearGradient(divX, H * 0.15, divX, H * 0.85);
+      divGrad.addColorStop(0, 'transparent');
+      divGrad.addColorStop(0.5, 'rgba(91,76,245,0.3)');
+      divGrad.addColorStop(1, 'transparent');
+      ctx.strokeStyle = divGrad;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(divX, H * 0.12);
+      ctx.lineTo(divX, H * 0.88);
+      ctx.stroke();
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function download(fmt) {
+      const canvas = document.getElementById('c');
+      const link = document.createElement('a');
+      link.download = `prodai-linkedin-banner.${fmt}`;
+      link.href = canvas.toDataURL(fmt === 'png' ? 'image/png' : 'image/jpeg', 0.97);
+      link.click();
+    }
+
+    document.fonts.ready.then(() => draw());
+  </script>
+</body>
+</html>

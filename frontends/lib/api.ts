@@ -1,0 +1,139 @@
+const BACKEND = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:3001';
+
+function getToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  return localStorage.getItem('cpm_token');
+}
+
+function authHeaders(): HeadersInit {
+  const token = getToken();
+  return {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${BACKEND}${path}`, {
+      ...options,
+      headers: { ...authHeaders(), ...(options.headers || {}) },
+    });
+  } catch {
+    throw new Error('Cannot reach the server. Make sure the backend is running on port 3001.');
+  }
+
+  const contentType = res.headers.get('content-type') ?? '';
+  if (!contentType.includes('application/json')) {
+    throw new Error(`Server error (${res.status}). Backend may be down or restarting — please try again.`);
+  }
+
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `Request failed: ${res.status}`);
+  return data as T;
+}
+
+// ── Auth ────────────────────────────────────────────────────────────
+export const authApi = {
+  login: (email: string, password: string) =>
+    request<{ token: string; user: { id: string; email: string } }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+  signup: (email: string, password: string) =>
+    request<{ token: string; user: { id: string; email: string } }>('/auth/signup', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+  forgotPassword: (email: string) =>
+    request<{ message: string }>('/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+  resetPassword: (token: string, password: string) =>
+    request<{ message: string }>('/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ token, password }),
+    }),
+};
+
+// ── Analyses ────────────────────────────────────────────────────────
+export const analysesApi = {
+  list: () => request<{ analyses: any[] }>('/api/analyses'),
+  save: (payload: {
+    name: string;
+    feedback: any;
+    analysisType: string;
+    result: any;
+    recommendations: any;
+    roadmap: any;
+  }) => request<{ analysis: any }>('/api/analyses', { method: 'POST', body: JSON.stringify(payload) }),
+  get: (id: string) => request<{ analysis: any }>(`/api/analyses/${id}`),
+  delete: (id: string) => request<{ message: string }>(`/api/analyses/${id}`, { method: 'DELETE' }),
+};
+
+// ── Share Links ─────────────────────────────────────────────────────
+export const shareApi = {
+  create: (analysisId: string) =>
+    request<{ shareLink: any }>('/api/share', { method: 'POST', body: JSON.stringify({ analysisId }) }),
+  list: () => request<{ shareLinks: any[] }>('/api/share'),
+  delete: (id: string) => request<{ message: string }>(`/api/share/${id}`, { method: 'DELETE' }),
+};
+
+// ── User Profile ────────────────────────────────────────────────────
+export const userApi = {
+  getProfile: () =>
+    request<{ user: { id: string; email: string; createdAt: string } }>('/auth/me'),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ message: string }>('/auth/me/password', {
+      method: 'PUT',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
+  deleteAccount: () =>
+    request<{ message: string }>('/auth/me', { method: 'DELETE' }),
+};
+
+// ── Jira OAuth + Issue Creation ─────────────────────────────────────
+export const jiraApi = {
+  /** Returns Atlassian auth URL; frontend should redirect to it */
+  getAuthUrl: () =>
+    request<{ authUrl: string }>('/api/jira/oauth/start', { method: 'POST' }),
+
+  status: () =>
+    request<{ connected: boolean; baseUrl?: string; preferredProjectKey?: string }>('/api/jira/status'),
+
+  disconnect: () =>
+    request<{ message: string }>('/api/jira/disconnect', { method: 'DELETE' }),
+
+  projects: () =>
+    request<{ projects: Array<{ id: string; key: string; name: string }> }>('/api/jira/projects'),
+
+  saveSettings: (preferredProjectKey: string) =>
+    request<{ message: string; preferredProjectKey: string }>('/api/jira/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ preferredProjectKey }),
+    }),
+
+  create: (payload: {
+    title: string;
+    description?: string;
+    priority?: string;
+    acceptanceCriteria?: string[];
+    projectKey?: string;
+    ticketType?: string;
+  }) =>
+    request<{ issueKey: string; issueUrl: string; id: string }>('/api/jira/create', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+};
+
+// ── AI Proxy (calls go through backend, not directly to Cerebras) ───
+export const aiApi = {
+  chat: (messages: Array<{ role: string; content: string }>, temperature = 0.0) =>
+    request<{ content: string }>('/api/ai/chat', {
+      method: 'POST',
+      body: JSON.stringify({ messages, temperature }),
+    }),
+};
