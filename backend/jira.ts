@@ -90,7 +90,7 @@ async function refreshToken(userId: string, oldRefresh: string): Promise<string>
     }),
   });
   if (!res.ok) throw new Error(`Token refresh failed: ${res.status}`);
-  const data = await res.json();
+  const data = await res.json() as any;
   await supabase.from('jira_connections').update({
     access_token:  data.access_token,
     refresh_token: data.refresh_token ?? oldRefresh,
@@ -137,7 +137,7 @@ async function resolveIssueType(cloudId: string, projectKey: string, token: stri
       { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } }
     );
     if (!r.ok) return 'Story';
-    const data = await r.json();
+    const data = await r.json() as any;
     const available: string[] = (data.issueTypes ?? []).map((t: any) => t.name as string);
     const prefs = TYPE_PREFERENCE[ticketType] ?? ['Story', 'Task'];
     return prefs.find(p => available.includes(p)) ?? available[0] ?? 'Story';
@@ -197,7 +197,7 @@ router.get('/oauth/callback', async (req: Request, res: Response) => {
       console.error('[Jira OAuth] token exchange:', await tokRes.text());
       return res.redirect(`${frontendBase}/dashboard?jira=error&reason=token_exchange_failed`);
     }
-    const { access_token, refresh_token } = await tokRes.json();
+    const { access_token, refresh_token } = await tokRes.json() as any;
 
     // Fetch accessible resources → cloudId + baseUrl
     const resRes = await fetch('https://api.atlassian.com/oauth/token/accessible-resources', {
@@ -206,7 +206,7 @@ router.get('/oauth/callback', async (req: Request, res: Response) => {
     if (!resRes.ok) {
       return res.redirect(`${frontendBase}/dashboard?jira=error&reason=resources_failed`);
     }
-    const resources = await resRes.json();
+    const resources = await resRes.json() as any;
     if (!resources.length) {
       return res.redirect(`${frontendBase}/dashboard?jira=error&reason=no_jira_sites`);
     }
@@ -259,7 +259,7 @@ router.get('/projects', authenticateToken, async (req: AuthRequest, res: Respons
   }
   if (!r.ok) return res.status(r.status).json({ error: 'Failed to fetch Jira projects' });
 
-  const data = await r.json();
+  const data = await r.json() as any;
   return res.json({
     projects: (data.values ?? []).map((p: Record<string, string>) => ({
       id: p.id, key: p.key, name: p.name,
@@ -337,7 +337,7 @@ router.post('/create', authenticateToken, async (req: AuthRequest, res: Response
     return res.status(jiraRes.status).json({ error: msg, detail });
   }
 
-  const created = await jiraRes.json();
+  const created = await jiraRes.json() as any;
   log('INFO', 'jira_ticket_created', { userId: req.userId!, issueKey: created.key, projectKey: key });
   return res.status(201).json({
     issueKey: created.key,
