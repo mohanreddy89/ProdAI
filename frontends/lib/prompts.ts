@@ -30,11 +30,22 @@ export function buildAnalysisPrompt(
       'Comprehensive analysis: pain points, feature requests, sentiment, strategic insights. Prioritise by business impact, not frequency.',
   }[analysisType];
 
+  const itemCount = feedbackCtx.split('\n').filter(l => l.match(/^\d+\./)).length;
+
   return {
     system: 'You are a senior product analysis AI. Respond with valid JSON only. No markdown fences.',
     user: `You are a principal product manager analysing customer feedback with the judgement of a seasoned executive.
 
 ${typeInstruction}
+
+ANTI-HALLUCINATION RULES (non-negotiable — read before anything else):
+- You have been given EXACTLY ${itemCount} feedback item(s) above. Do NOT invent, assume, or extrapolate issues not present in this data.
+- The JSON schema below contains EXAMPLE VALUES for illustration only (marked with example text). You MUST replace EVERY field with values derived ONLY from the actual customer feedback above.
+- The words "checkout", "payment", "cart" appear in the JSON schema as examples. Do NOT use these words unless they appear in the actual customer feedback above.
+- Do NOT claim more feedback items than ${itemCount}. If a count field cannot be derived from the data, write "1 user" or the actual count — never a made-up number.
+- Issue titles MUST match the actual feedback. Never rename or reframe an issue to sound more severe than the feedback describes.
+- If feedback says "cannot navigate back", the issue title must reflect navigation — not "crash", not "checkout crash".
+- "Crash" means the app stops working completely. "Cannot navigate back" is a navigation bug — these are different and must not be conflated.
 
 AI SAFETY RULES (non-negotiable):
 - If fewer than 3 feedback items are provided, set "not_enough_data": true and "data_confidence": 20. Still analyse what is present but flag low confidence prominently.
@@ -94,8 +105,8 @@ Respond with ONLY valid JSON — no markdown fences:
   ],
   "silent_critical_issues": [
     {
-      "issue": "Issue title",
-      "why_silent": "Only 1 user reported it but it describes a checkout crash / data loss / P0 scenario",
+      "issue": "Issue title — derived ONLY from the actual feedback above",
+      "why_silent": "Only 1 user reported it but the described failure (e.g. data loss, app crash, core feature broken) is a P0 regardless of mention frequency",
       "recommended_action": "Investigate immediately — do not wait for more reports"
     }
   ],
@@ -127,8 +138,8 @@ Respond with ONLY valid JSON — no markdown fences:
   ],
   "co_location_clusters": [
     {
-      "surface": "Checkout / Payment screen",
-      "issues": ["Issue A on this surface", "Issue B on this surface"],
+      "surface": "Screen or feature area derived from actual feedback (e.g. 'Settings screen', 'Navigation bar', 'Login flow')",
+      "issues": ["Issue A present on this surface — from actual feedback", "Issue B present on this surface — from actual feedback"],
       "combined_investigation_candidate": true,
       "severity": "Critical|High|Medium|Low"
     }
@@ -167,6 +178,13 @@ Low: ${((analysis as any).impact_tiers.tier4_low || []).join(', ')}`
   return {
     system: 'You are a product prioritisation AI. Respond with valid JSON array only. No markdown fences.',
     user: `You are a principal product manager generating impact-weighted feature recommendations.
+
+ANTI-HALLUCINATION RULES (non-negotiable — read before anything else):
+- Base EVERY recommendation ONLY on the analysis context provided above. Do NOT invent issues not present in the analysis.
+- The JSON schema below contains EXAMPLE VALUES for illustration only. Replace ALL fields with values derived from the actual analysis above.
+- The words "checkout", "payment", "cart" appear in the JSON schema as examples. Do NOT use these words unless they appear in the actual analysis context above.
+- reach_source, impact_source, revenue_if_fixed, roi_vs_alternatives — ALL must reference actual issues from the analysis. Never copy schema example text verbatim.
+- Do NOT fabricate issue names, feature names, or revenue figures not grounded in the analysis context.
 
 ANALYSIS CONTEXT:
 Summary: ${analysis.summary}
@@ -253,49 +271,49 @@ Respond ONLY with valid JSON array — no markdown fences:
   "business_impact": "Specific revenue/retention consequence of NOT fixing this",
   "reasoning": "Why this ranks here based on impact, not frequency",
   "priority": "Critical|High|Medium|Low",
-  "reach": 500,
+  "reach": 0,
   "impact": 3,
-  "confidence": 80,
+  "confidence": 0,
   "effort": 3,
-  "severity_weight": 3.0,
-  "rice_score": 400,
+  "severity_weight": 1.0,
+  "rice_score": 0,
   "rice_data_source": {
-    "reach_source": "Derived from 12 feedback items mentioning checkout issues [Assumption — not sourced from data if no clear count]",
-    "impact_source": "Score 3 — Critical severity (revenue-blocking)",
-    "confidence_source": "70% — based on 2 distinct evidence pieces",
-    "effort_source": "3 months — estimated for Medium team size",
+    "reach_source": "Derived from [N] feedback items mentioning [actual issue from analysis] [Assumption — if not sourced from data]",
+    "impact_source": "Score [1-3] — [Critical|High|Medium|Low] severity ([reason from analysis])",
+    "confidence_source": "[N]% — based on [N] distinct evidence pieces from the analysis",
+    "effort_source": "[N] months — estimated for [team size] team size",
     "is_assumption": false
   },
   "revenue_impact": {
-    "revenue_if_fixed": "[Estimated] Recovery of $5,000–$15,000/month based on funnel: 10,000 MAU × 15% conversion drop × $50 AOV",
-    "revenue_if_ignored": "[Estimated] Ongoing loss of $5,000–$15,000/month in checkout revenue; 3–7% churn risk",
-    "roi_statement": "Fix → recover $5,000–$15,000/month. Ignore → lose $5,000–$15,000/month ongoing.",
-    "monthly_loss_low": "$5,000/month",
-    "monthly_loss_high": "$15,000/month",
+    "revenue_if_fixed": "[Estimated] Recovery of $X–$Y/month based on funnel: 10,000 MAU × [conversion drop %] × $50 AOV",
+    "revenue_if_ignored": "[Estimated] Ongoing loss of $X–$Y/month; [N]% churn risk in [user segment]",
+    "roi_statement": "Fix → recover $X–$Y/month. Ignore → lose $X–$Y/month ongoing.",
+    "monthly_loss_low": "$X/month",
+    "monthly_loss_high": "$Y/month",
     "funnel_inputs": {
       "monthly_traffic": "10,000 MAU [Estimated]",
-      "conversion_drop_pct": "15% [Estimated — Critical severity benchmark]",
+      "conversion_drop_pct": "[N]% [Estimated — based on severity benchmark]",
       "average_order_value": "$50 [Estimated]"
     },
     "confidence": "Low|Medium|High — based on severity category benchmarks and feedback data"
   },
   "evidence_breakdown": {
-    "total_reports": 4,
-    "user_reports": 3,
-    "jira_tickets": 1,
+    "total_reports": 0,
+    "user_reports": 0,
+    "jira_tickets": 0,
     "spike_signals": 0,
-    "source_diversity": 3,
-    "confidence_pct": 80,
-    "explanation": "80% confidence because 3 user reports + 1 Jira ticket, consistent description of same failure mode"
+    "source_diversity": 0,
+    "confidence_pct": 0,
+    "explanation": "[N]% confidence because [N] user reports + [N] Jira tickets, [consistent/inconsistent] description of same failure mode"
   },
-  "confidence_explanation": "80% confidence — 3 distinct user reports confirm this issue + 1 Jira ticket. Not 90% because we lack server-side error logs. Not below 70% because all reports consistently describe the same failure mode.",
-  "roi_vs_alternatives": "Fix checkout timeout → 3x more revenue impact than adding dark mode at 2x less effort. Fixing this unblocks all users hitting payment; dark mode affects 0% of revenue.",
+  "confidence_explanation": "[N]% confidence — [N] distinct user reports confirm this issue. Not higher because [missing evidence]. Not lower because [consistent signals].",
+  "roi_vs_alternatives": "Fix [actual issue from analysis] → [N]x more revenue impact than [lower-priority alternative from analysis] at [similar/less] effort. [Specific reason grounded in analysis data].",
   "is_negative_recommendation": false,
   "is_backlog_candidate": false,
   "backlog_reason": null,
   "estimated_time": "2-3 weeks",
   "team_needed": ["Backend", "Mobile"],
-  "success_metrics": ["Checkout completion rate increases by X%"],
+  "success_metrics": ["Measurable metric tied to the actual issue (e.g. error rate drops by X%, feature adoption reaches Y%)"],
   "dependencies": []
 }]`,
   };
