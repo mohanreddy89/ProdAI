@@ -110,7 +110,7 @@ export default function SignupPage() {
       localStorage.setItem('cpm_token', data.token);
       localStorage.setItem('cpm_user', JSON.stringify(data.user));
       dispatch({ type: 'LOGIN', user: data.user, token: data.token });
-      router.replace('/dashboard');
+      router.replace('/onboarding');
     } catch (err: any) {
       setError(err.message || 'Signup failed');
     } finally {

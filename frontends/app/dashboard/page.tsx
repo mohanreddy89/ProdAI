@@ -86,6 +86,22 @@ function DashboardInner() {
   }, [state.token, router]);
 
   useEffect(() => {
+    if (searchParams.get('onboarding') !== '1') return;
+    const raw = localStorage.getItem('prodai_onboarding_feedback');
+    if (raw) {
+      try {
+        const texts: string[] = JSON.parse(raw);
+        const items = texts.map(text => ({ text, source: 'Sample', customer: '', timestamp: new Date().toISOString() }));
+        dispatch({ type: 'SET_FEEDBACK', items });
+        dispatch({ type: 'SET_TAB', tab: 0 });
+        localStorage.removeItem('prodai_onboarding_feedback');
+      } catch {}
+    }
+    setToast({ msg: '👋 Sample feedback loaded — hit Run Analysis to see ProdAI in action!', type: 'success' });
+    router.replace('/dashboard');
+  }, []);
+
+  useEffect(() => {
     const jiraParam = searchParams.get('jira');
     if (!jiraParam) return;
 
