@@ -3,6 +3,15 @@ import { supabase } from './supabase';
 import { AuthRequest, authenticateToken } from './middleware';
 import { log } from './logger';
 
+const FREE_LIMIT = 3;
+async function getMonthlyUsage(userId: string): Promise<number> {
+  const start = new Date(); start.setDate(1); start.setHours(0,0,0,0);
+  const { count } = await supabase
+    .from('analyses').select('*', { count: 'exact', head: true })
+    .eq('user_id', userId).gte('created_at', start.toISOString());
+  return count ?? 0;
+}
+
 const router = Router();
 
 // GET /api/analyses
@@ -43,6 +52,16 @@ router.post('/', authenticateToken, async (req: AuthRequest, res: Response) => {
 
     if (!name || !feedback || !analysisType || !result) {
       return res.status(400).json({ error: 'Missing required fields: name, feedback, analysisType, result' });
+    }
+
+    const used = await getMonthlyUsage(req.userId!);
+    if (used >= FREE_LIMIT) {
+      return res.status(402).json({
+        error: 'Free limit reached',
+        message: `You've used ${used}/${FREE_LIMIT} analyses this month. Upgrade coming soon — reply to your welcome email to get early access.`,
+        used,
+        limit: FREE_LIMIT,
+      });
     }
 
     const { data: analysis, error } = await supabase

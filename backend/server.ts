@@ -527,6 +527,41 @@ app.get('/share/:token', async (req, res) => {
 });
 
 
+// ── Waitlist endpoint ─────────────────────────────────────────────────────────
+
+app.post('/api/waitlist', async (req: Request, res: Response) => {
+  const { email } = req.body;
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: 'Valid email required' });
+  }
+  const { error } = await supabase.from('waitlist').upsert({ email }, { onConflict: 'email' });
+  if (error) {
+    console.error('Waitlist insert error:', error);
+    return res.status(500).json({ error: 'Failed to save' });
+  }
+  return res.json({ message: 'Added to waitlist' });
+});
+
+// ── Usage limits ──────────────────────────────────────────────────────────────
+
+app.get('/api/usage', async (req: Request, res: Response) => {
+  const FREE_LIMIT = 3;
+  const auth = req.headers.authorization;
+  if (!auth) return res.status(401).json({ error: 'Unauthorized' });
+  try {
+    const jwt = await import('jsonwebtoken');
+    const secret = process.env.JWT_SECRET!;
+    const payload = jwt.default.verify(auth.replace('Bearer ', ''), secret) as any;
+    const start = new Date(); start.setDate(1); start.setHours(0,0,0,0);
+    const { count } = await supabase.from('analyses').select('*', { count: 'exact', head: true })
+      .eq('user_id', payload.userId).gte('created_at', start.toISOString());
+    const used = count ?? 0;
+    return res.json({ used, limit: FREE_LIMIT, allowed: used < FREE_LIMIT });
+  } catch {
+    return res.status(401).json({ error: 'Invalid token' });
+  }
+});
+
 // ── Admin dashboard helpers ───────────────────────────────────────────────────
 
 function getAdminCookie(req: Request): string | undefined {
@@ -589,6 +624,10 @@ interface AdminMetrics {
   jiraConnectedUsers: number;
   repeatUsers: number;
   totalShareViews: number;
+  signupsToday: number;
+  signupsThisWeek: number;
+  waitlistCount: number;
+  users: { id: string; email: string; createdAt: string; analysisCount: number }[];
   generatedAt: string;
 }
 
@@ -596,6 +635,16 @@ function buildAdminDashboard(m: AdminMetrics): string {
   function fmtType(t: string): string {
     return t.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
   }
+  function timeAgo(iso: string): string {
+    const diff = Date.now() - new Date(iso).getTime();
+    const mins = Math.floor(diff / 60000);
+    if (mins < 1) return 'just now';
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    return `${Math.floor(hrs / 24)}d ago`;
+  }
+
   const typeEntries = Object.entries(m.analysesByType).sort((a, b) => b[1] - a[1]);
   const maxCount = typeEntries.length ? typeEntries[0][1] : 1;
   const typeRowsHtml = typeEntries.map(([type, count]) => {
@@ -608,20 +657,33 @@ function buildAdminDashboard(m: AdminMetrics): string {
   }).join('');
 
   const stats = [
-    { label: 'Total Users',   value: m.totalUsers,          sub: 'signed up',      color: '#5B4CF5', icon: '👥' },
-    { label: 'Analyses Run',  value: m.totalAnalyses,        sub: 'total saved',    color: '#059669', icon: '🔍' },
-    { label: 'Repeat Users',  value: m.repeatUsers,          sub: '> 1 analysis',   color: '#D97706', icon: '🔁' },
-    { label: 'Jira Users',    value: m.jiraConnectedUsers,   sub: 'connected',      color: '#0891B2', icon: '🎫' },
-    { label: 'Share Views',   value: m.totalShareViews,      sub: 'total opens',    color: '#7C3AED', icon: '👁️' },
+    { label: 'Total Users',    value: m.totalUsers,         sub: 'all time',       color: '#5B4CF5', icon: '👥' },
+    { label: 'Today',          value: m.signupsToday,       sub: 'new signups',    color: '#059669', icon: '🌱' },
+    { label: 'This Week',      value: m.signupsThisWeek,    sub: 'new signups',    color: '#0891B2', icon: '📈' },
+    { label: 'Analyses Run',   value: m.totalAnalyses,      sub: 'total saved',    color: '#D97706', icon: '🔍' },
+    { label: 'Repeat Users',   value: m.repeatUsers,        sub: '> 1 analysis',   color: '#7C3AED', icon: '🔁' },
+    { label: 'Jira Connected', value: m.jiraConnectedUsers, sub: 'users',          color: '#0891B2', icon: '🎫' },
+    { label: 'Share Views',    value: m.totalShareViews,    sub: 'total opens',    color: '#DC2626', icon: '👁️' },
+    { label: 'Waitlist',       value: m.waitlistCount,      sub: 'emails',         color: '#059669', icon: '✉️' },
   ];
 
   const cardsHtml = stats.map(s => `
     <div class="stat-card">
-      <div class="stat-icon" style="background:${s.color}1a">${s.icon}</div>
+      <div class="stat-icon" style="background:${s.color}18">${s.icon}</div>
       <div class="stat-val">${s.value}</div>
       <div class="stat-label">${s.label}</div>
       <div class="stat-sub">${s.sub}</div>
     </div>`).join('');
+
+  const usersHtml = m.users.length === 0
+    ? '<tr><td colspan="4" class="empty-cell">No users yet.</td></tr>'
+    : m.users.map((u, i) => `
+    <tr class="${i % 2 === 0 ? 'row-even' : 'row-odd'}">
+      <td class="td-email">${esc(u.email)}</td>
+      <td class="td-center"><span class="badge-count">${u.analysisCount}</span></td>
+      <td class="td-time">${timeAgo(u.createdAt)}</td>
+      <td class="td-date">${new Date(u.createdAt).toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' })}</td>
+    </tr>`).join('');
 
   const refreshedAt = new Date(m.generatedAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
@@ -629,39 +691,74 @@ function buildAdminDashboard(m: AdminMetrics): string {
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta http-equiv="refresh" content="60">
-  <title>ProdAI Admin Dashboard</title>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
+  <title>ProdAI Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-    :root{--accent:#5B4CF5;--bg:#F4F5F9;--surface:#fff;--t1:#1C1C3C;--t2:#525270;--t3:#9898B8;--border:rgba(30,30,80,0.09)}
-    html{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--t1);-webkit-font-smoothing:antialiased}
-    .nav{position:sticky;top:0;z-index:10;background:rgba(255,255,255,0.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);height:56px;padding:0 32px;display:flex;align-items:center;justify-content:space-between}
+    :root{--accent:#5B4CF5;--green:#059669;--bg:#F0F1F7;--surface:#fff;--t1:#111827;--t2:#4B5563;--t3:#9CA3AF;--border:#E5E7EB;--radius:12px}
+    html{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--t1);-webkit-font-smoothing:antialiased;font-size:14px}
+    body{min-height:100vh}
+    /* Nav */
+    .nav{position:sticky;top:0;z-index:100;background:rgba(255,255,255,0.95);backdrop-filter:blur(16px);border-bottom:1px solid var(--border);height:58px;padding:0 28px;display:flex;align-items:center;justify-content:space-between}
     .nav-l{display:flex;align-items:center;gap:10px}
-    .nav-logo{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,#5B4CF5,#7C70F7);display:flex;align-items:center;justify-content:center}
-    .nav-title{font-size:15px;font-weight:800}
-    .nav-badge{font-size:11px;font-weight:700;background:rgba(91,76,245,0.10);color:var(--accent);border:1px solid rgba(91,76,245,0.20);padding:3px 10px;border-radius:100px}
-    .nav-r{display:flex;align-items:center;gap:12px}
-    .refresh-txt{font-size:12px;color:var(--t3)}
-    .logout-btn{padding:7px 16px;border-radius:8px;border:1.5px solid var(--border);background:var(--surface);font-size:13px;font-weight:600;color:var(--t2);cursor:pointer;font-family:inherit;transition:border-color 0.15s,color 0.15s}
-    .logout-btn:hover{border-color:#DC2626;color:#DC2626}
-    .page{max-width:960px;margin:0 auto;padding:40px 32px 80px}
-    .sec-title{font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:var(--t3);margin-bottom:16px;margin-top:36px}
-    .sec-title:first-child{margin-top:0}
-    .stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px}
-    .stat-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:22px 20px;display:flex;flex-direction:column;gap:5px;box-shadow:0 1px 4px rgba(0,0,0,0.05)}
-    .stat-icon{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;margin-bottom:4px}
-    .stat-val{font-size:34px;font-weight:800;letter-spacing:-0.04em;color:var(--t1);line-height:1}
-    .stat-label{font-size:13px;font-weight:600;color:var(--t2)}
+    .nav-logo{width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#5B4CF5,#818CF8);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+    .nav-title{font-size:15px;font-weight:800;color:var(--t1);letter-spacing:-0.3px}
+    .nav-badge{font-size:11px;font-weight:700;background:#EEF2FF;color:#4338CA;border:1px solid #C7D2FE;padding:3px 10px;border-radius:999px;letter-spacing:0.02em}
+    .nav-r{display:flex;align-items:center;gap:14px}
+    .refresh-info{font-size:12px;color:var(--t3);display:flex;align-items:center;gap:5px}
+    .refresh-dot{width:7px;height:7px;border-radius:50%;background:#10B981;box-shadow:0 0 0 3px #D1FAE5;animation:pulse 2s infinite}
+    @keyframes pulse{0%,100%{box-shadow:0 0 0 3px #D1FAE5}50%{box-shadow:0 0 0 6px #D1FAE540}}
+    .logout-btn{padding:7px 16px;border-radius:8px;border:1.5px solid var(--border);background:transparent;font-size:13px;font-weight:600;color:var(--t2);cursor:pointer;font-family:inherit;transition:all 0.15s}
+    .logout-btn:hover{border-color:#EF4444;color:#EF4444;background:#FEF2F2}
+    /* Layout */
+    .page{max-width:1100px;margin:0 auto;padding:36px 28px 80px}
+    .page-header{margin-bottom:28px}
+    .page-title{font-size:22px;font-weight:800;color:var(--t1);letter-spacing:-0.5px}
+    .page-sub{font-size:13px;color:var(--t3);margin-top:4px}
+    .section{margin-top:32px}
+    .section-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+    .sec-title{font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:var(--t3)}
+    /* Stats grid */
+    .stats-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+    .stat-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px 18px;display:flex;flex-direction:column;gap:4px;box-shadow:0 1px 3px rgba(0,0,0,0.04);transition:box-shadow 0.15s}
+    .stat-card:hover{box-shadow:0 4px 12px rgba(0,0,0,0.08)}
+    .stat-icon{width:36px;height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:17px;margin-bottom:6px}
+    .stat-val{font-size:32px;font-weight:800;letter-spacing:-0.05em;color:var(--t1);line-height:1}
+    .stat-label{font-size:12.5px;font-weight:600;color:var(--t2)}
     .stat-sub{font-size:11px;color:var(--t3)}
-    .card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:24px 28px;box-shadow:0 1px 4px rgba(0,0,0,0.05)}
-    .type-row{display:grid;grid-template-columns:180px 1fr 44px;align-items:center;gap:16px;padding:10px 0;border-bottom:1px solid var(--border)}
+    /* Card */
+    .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:0;box-shadow:0 1px 3px rgba(0,0,0,0.04);overflow:hidden}
+    /* Type bars */
+    .type-inner{padding:20px 24px}
+    .type-row{display:grid;grid-template-columns:160px 1fr 40px;align-items:center;gap:14px;padding:9px 0;border-bottom:1px solid #F3F4F6}
     .type-row:last-child{border-bottom:none}
-    .type-lbl{font-size:13px;font-weight:600;color:var(--t2)}
-    .type-bar-wrap{height:8px;background:var(--bg);border-radius:100px;overflow:hidden}
-    .type-bar{height:100%;background:var(--accent);border-radius:100px}
-    .type-cnt{font-size:14px;font-weight:700;color:var(--t1);text-align:right}
-    .empty{font-size:13px;color:var(--t3);padding:8px 0}
-    @media(max-width:600px){.page{padding:24px 16px 48px}.nav{padding:0 16px}.stats-grid{grid-template-columns:repeat(2,1fr)}.type-row{grid-template-columns:120px 1fr 36px}.refresh-txt{display:none}}
+    .type-lbl{font-size:12.5px;font-weight:600;color:var(--t2)}
+    .type-bar-wrap{height:7px;background:#F3F4F6;border-radius:999px;overflow:hidden}
+    .type-bar{height:100%;background:linear-gradient(90deg,#5B4CF5,#818CF8);border-radius:999px}
+    .type-cnt{font-size:13px;font-weight:700;color:var(--t1);text-align:right}
+    /* Users table */
+    .table-wrap{overflow-x:auto}
+    table{width:100%;border-collapse:collapse}
+    thead tr{background:#F9FAFB;border-bottom:2px solid var(--border)}
+    th{padding:11px 16px;font-size:11px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:0.06em;text-align:left;white-space:nowrap}
+    td{padding:11px 16px;font-size:13px;color:var(--t2);border-bottom:1px solid #F3F4F6;vertical-align:middle}
+    .row-even{background:var(--surface)}
+    .row-odd{background:#FAFAFA}
+    tr:last-child td{border-bottom:none}
+    tr:hover td{background:#F5F3FF}
+    .td-email{font-weight:500;color:var(--t1);font-size:13px}
+    .td-center{text-align:center}
+    .td-time{color:var(--t3);font-size:12px}
+    .td-date{color:var(--t3);font-size:12px;white-space:nowrap}
+    .badge-count{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:22px;padding:0 7px;background:#EEF2FF;color:#4338CA;font-size:12px;font-weight:700;border-radius:999px}
+    .badge-count.zero{background:#F3F4F6;color:var(--t3)}
+    .empty-cell{text-align:center;padding:32px;color:var(--t3);font-size:13px}
+    .empty{font-size:13px;color:var(--t3);padding:8px 0;text-align:center}
+    /* Search */
+    .search-box{padding:7px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:13px;font-family:inherit;color:var(--t1);background:var(--surface);width:220px;outline:none;transition:border-color 0.15s}
+    .search-box:focus{border-color:#818CF8}
+    @media(max-width:640px){.page{padding:20px 14px 60px}.stats-grid{grid-template-columns:repeat(2,1fr)}.refresh-info span:last-child{display:none}.nav{padding:0 16px}.search-box{width:150px}}
   </style>
 </head>
 <body>
@@ -672,7 +769,10 @@ function buildAdminDashboard(m: AdminMetrics): string {
       <span class="nav-badge">Founder Only</span>
     </div>
     <div class="nav-r">
-      <span class="refresh-txt">Updated ${refreshedAt} · auto-refreshes every 60s</span>
+      <div class="refresh-info">
+        <span class="refresh-dot"></span>
+        <span>Live · refreshes every 60s · ${refreshedAt}</span>
+      </div>
       <form method="POST" action="/admin/logout" style="margin:0">
         <button type="submit" class="logout-btn">Log out</button>
       </form>
@@ -680,27 +780,71 @@ function buildAdminDashboard(m: AdminMetrics): string {
   </nav>
 
   <div class="page">
-    <div class="sec-title">Overview</div>
-    <div class="stats-grid">${cardsHtml}</div>
+    <div class="page-header">
+      <div class="page-title">Dashboard</div>
+      <div class="page-sub">${new Date(m.generatedAt).toLocaleDateString('en-US', { weekday:'long', year:'numeric', month:'long', day:'numeric' })}</div>
+    </div>
 
-    <div class="sec-title">Analyses by Type</div>
-    <div class="card">
-      ${typeRowsHtml || '<div class="empty">No analyses saved yet.</div>'}
+    <div class="section">
+      <div class="section-header"><span class="sec-title">Overview</span></div>
+      <div class="stats-grid">${cardsHtml}</div>
+    </div>
+
+    <div class="section">
+      <div class="section-header">
+        <span class="sec-title">Users (${m.users.length})</span>
+        <input class="search-box" type="text" placeholder="Search email…" oninput="filterUsers(this.value)" />
+      </div>
+      <div class="card">
+        <div class="table-wrap">
+          <table id="users-table">
+            <thead><tr><th>Email</th><th style="text-align:center">Analyses</th><th>Joined</th><th>Date</th></tr></thead>
+            <tbody>${usersHtml}</tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-header"><span class="sec-title">Analyses by Type</span></div>
+      <div class="card">
+        <div class="type-inner">
+          ${typeRowsHtml || '<div class="empty">No analyses saved yet.</div>'}
+        </div>
+      </div>
     </div>
   </div>
+
+  <script>
+    function filterUsers(q) {
+      const rows = document.querySelectorAll('#users-table tbody tr');
+      const lower = q.toLowerCase();
+      rows.forEach(r => {
+        const email = r.querySelector('.td-email');
+        r.style.display = (!email || email.textContent.toLowerCase().includes(lower)) ? '' : 'none';
+      });
+    }
+  </script>
 </body></html>`;
 }
 
 async function fetchAdminMetrics(): Promise<AdminMetrics> {
-  const [usersRes, analysesCountRes, jiraRes, analysesRes, sharesRes] = await Promise.all([
+  const now = new Date();
+  const todayStart = new Date(now); todayStart.setHours(0,0,0,0);
+  const weekStart  = new Date(now); weekStart.setDate(now.getDate() - 7);
+
+  const [usersRes, analysesCountRes, jiraRes, analysesRes, sharesRes, allUsersRes, waitlistRes] = await Promise.all([
     supabase.from('users').select('*', { count: 'exact', head: true }),
     supabase.from('analyses').select('*', { count: 'exact', head: true }),
     supabase.from('jira_connections').select('*', { count: 'exact', head: true }),
     supabase.from('analyses').select('user_id, analysis_type'),
     supabase.from('share_links').select('view_count'),
+    supabase.from('users').select('id, email, created_at').order('created_at', { ascending: false }).limit(200),
+    supabase.from('waitlist').select('*', { count: 'exact', head: true }),
   ]);
 
   const analyses = analysesRes.data ?? [];
+  const allUsers = allUsersRes.data ?? [];
 
   const userIdCounts = analyses.reduce<Record<string, number>>((acc, a) => {
     acc[a.user_id] = (acc[a.user_id] ?? 0) + 1;
@@ -716,6 +860,16 @@ async function fetchAdminMetrics(): Promise<AdminMetrics> {
 
   const totalShareViews = (sharesRes.data ?? []).reduce((sum, s) => sum + (s.view_count ?? 0), 0);
 
+  const signupsToday    = allUsers.filter(u => new Date(u.created_at) >= todayStart).length;
+  const signupsThisWeek = allUsers.filter(u => new Date(u.created_at) >= weekStart).length;
+
+  const users = allUsers.map(u => ({
+    id: u.id,
+    email: u.email,
+    createdAt: u.created_at,
+    analysisCount: userIdCounts[u.id] ?? 0,
+  }));
+
   return {
     totalUsers: usersRes.count ?? 0,
     totalAnalyses: analysesCountRes.count ?? 0,
@@ -723,6 +877,10 @@ async function fetchAdminMetrics(): Promise<AdminMetrics> {
     jiraConnectedUsers: jiraRes.count ?? 0,
     repeatUsers,
     totalShareViews,
+    signupsToday,
+    signupsThisWeek,
+    waitlistCount: waitlistRes.count ?? 0,
+    users,
     generatedAt: new Date().toISOString(),
   };
 }

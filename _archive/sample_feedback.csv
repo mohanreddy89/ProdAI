@@ -1,0 +1,31 @@
+Customer,Feedback,Date,Source,Sentiment,Plan
+Acme Corp,"The export button is really hard to find — spent 10 minutes looking for it.",2026-03-01,Support Ticket,Negative,Pro
+Globex Inc,"I need dark mode, my eyes hurt after long sessions.",2026-03-03,In-app Feedback,Negative,Starter
+Initech,"The onboarding flow is confusing, I didn't know where to start.",2026-03-05,NPS Survey,Negative,Starter
+Piedpiper,"Can you add Slack integration? Our team lives in Slack.",2026-03-06,Feature Request,Neutral,Pro
+Hooli,"Search is too slow when we have more than 500 tickets.",2026-03-07,Support Ticket,Negative,Enterprise
+Aviato,"The mobile experience is broken — buttons are too small to tap.",2026-03-08,App Store Review,Negative,Starter
+Acme Corp,"I love the AI summaries but they sometimes miss the key point.",2026-03-09,In-app Feedback,Mixed,Pro
+Globex Inc,"Would love a Kanban view in addition to the list view.",2026-03-10,Feature Request,Neutral,Pro
+Initech,"Notifications are overwhelming — I need more control over what I get.",2026-03-11,Support Ticket,Negative,Starter
+Piedpiper,"The CSV export doesn't include all columns, missing the priority field.",2026-03-12,Bug Report,Negative,Pro
+Hooli,"Auto-save would be amazing, I lost my work twice already.",2026-03-13,Support Ticket,Negative,Enterprise
+Aviato,"Please add keyboard shortcuts for power users.",2026-03-14,Feature Request,Neutral,Pro
+Acme Corp,"The filters don't persist between sessions, super annoying.",2026-03-15,NPS Survey,Negative,Starter
+Globex Inc,"Dashboard loading takes 8+ seconds on our company's network.",2026-03-16,Support Ticket,Negative,Enterprise
+Initech,"I'd pay more for SSO / SAML support, it's a blocker for enterprise.",2026-03-17,Sales Call,Neutral,Enterprise
+Piedpiper,"The roadmap view is great but I can't share it with stakeholders easily.",2026-03-18,In-app Feedback,Mixed,Pro
+Hooli,"Comments on tickets get buried — needs better threading.",2026-03-19,Feature Request,Negative,Pro
+Aviato,"Bulk editing tickets would save us hours every week.",2026-03-20,Feature Request,Positive,Enterprise
+Acme Corp,"Why is there no undo? I accidentally deleted a whole sprint.",2026-03-21,Support Ticket,Negative,Pro
+Globex Inc,"The API docs are outdated, several endpoints described don't exist anymore.",2026-03-22,Bug Report,Negative,Enterprise
+Initech,"Overall I really love the product — the AI insights are game changing for our team.",2026-03-23,NPS Survey,Positive,Pro
+Piedpiper,"Seriously impressed with the RICE scoring feature. Saves us hours in planning meetings.",2026-03-24,In-app Feedback,Positive,Enterprise
+Hooli,"Would be great if we could embed the roadmap in Confluence.",2026-03-25,Feature Request,Neutral,Enterprise
+Aviato,"The public share link feature is exactly what we needed for stakeholder reviews.",2026-03-26,In-app Feedback,Positive,Pro
+Acme Corp,"Loading spinners everywhere — feels slow even when data is cached.",2026-03-27,In-app Feedback,Negative,Starter
+Globex Inc,"Please let us create custom ticket fields, we have a workflow that doesn't fit the default.",2026-03-28,Feature Request,Neutral,Enterprise
+Initech,"The search doesn't support fuzzy matching — typos return zero results.",2026-03-29,Bug Report,Negative,Pro
+Piedpiper,"Love the weekly digest email! Keeps me on top of what the team is doing.",2026-03-30,NPS Survey,Positive,Starter
+Hooli,"Need a way to archive old tickets without deleting them.",2026-03-31,Feature Request,Neutral,Pro
+Aviato,"Two-factor authentication would make our security team happy and unblock procurement.",2026-04-01,Sales Call,Neutral,Enterprise

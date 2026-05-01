@@ -552,7 +552,7 @@ export default function TabInput() {
                 />
               </div>
             </div>
-            <button className="btn-cyan" style={{ width: '100%', justifyContent: 'center', gap: 6, marginTop: 10 }}
+            <button className="btn-primary" style={{ width: '100%', justifyContent: 'center', gap: 6, marginTop: 10 }}
               onClick={addJira} disabled={!jiraTitle.trim()}>
               <PlusIcon /> Add Ticket
             </button>
@@ -644,7 +644,7 @@ export default function TabInput() {
                         onClick={() => { setCsvParsed(false); setCsvPreview([]); }}>
                         Re-parse
                       </button>
-                      <button className="btn-cyan" style={{ flex: 1, justifyContent: 'center', gap: 6 }}
+                      <button className="btn-primary" style={{ flex: 1, justifyContent: 'center', gap: 6 }}
                         onClick={importCSV} disabled={csvPreview.length === 0}>
                         <ImportIcon /> Import {csvPreview.length} ticket{csvPreview.length !== 1 ? 's' : ''}
                       </button>
