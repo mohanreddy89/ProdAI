@@ -680,9 +680,9 @@ function buildAdminDashboard(m: AdminMetrics): string {
     : m.users.map((u, i) => `
     <tr class="${i % 2 === 0 ? 'row-even' : 'row-odd'}">
       <td class="td-email">${esc(u.email)}</td>
-      <td class="td-center"><span class="badge-count">${u.analysisCount}</span></td>
-      <td class="td-time">${timeAgo(u.createdAt)}</td>
-      <td class="td-date">${new Date(u.createdAt).toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' })}</td>
+      <td class="td-center"><span class="badge-count${u.analysisCount === 0 ? ' zero' : ''}">${u.analysisCount}</span></td>
+      <td class="td-time">${u.createdAt ? timeAgo(u.createdAt) : '—'}</td>
+      <td class="td-date">${u.createdAt ? new Date(u.createdAt).toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' }) : '—'}</td>
     </tr>`).join('');
 
   const refreshedAt = new Date(m.generatedAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -833,18 +833,28 @@ async function fetchAdminMetrics(): Promise<AdminMetrics> {
   const todayStart = new Date(now); todayStart.setHours(0,0,0,0);
   const weekStart  = new Date(now); weekStart.setDate(now.getDate() - 7);
 
-  const [usersRes, analysesCountRes, jiraRes, analysesRes, sharesRes, allUsersRes, waitlistRes] = await Promise.all([
+  const [usersRes, analysesCountRes, jiraRes, analysesRes, sharesRes, allUsersRes, allUsersWithDateRes, waitlistRes] = await Promise.all([
     supabase.from('users').select('*', { count: 'exact', head: true }),
     supabase.from('analyses').select('*', { count: 'exact', head: true }),
     supabase.from('jira_connections').select('*', { count: 'exact', head: true }),
     supabase.from('analyses').select('user_id, analysis_type'),
     supabase.from('share_links').select('view_count'),
-    supabase.from('users').select('id, email, created_at').order('created_at', { ascending: false }).limit(200),
+    supabase.from('users').select('id, email').limit(200),
+    supabase.from('users').select('id, created_at').limit(200),
     supabase.from('waitlist').select('*', { count: 'exact', head: true }),
   ]);
 
   const analyses = analysesRes.data ?? [];
-  const allUsers = allUsersRes.data ?? [];
+  const allUsersBase = allUsersRes.data ?? [];
+  const allUsersDates = allUsersWithDateRes.error ? [] : (allUsersWithDateRes.data ?? []);
+
+  // Merge id+email with id+created_at (gracefully handles tables missing created_at)
+  const dateMap = new Map(allUsersDates.map((u: any) => [u.id, u.created_at]));
+  const allUsers = allUsersBase.map((u: any) => ({
+    id: u.id,
+    email: u.email,
+    created_at: dateMap.get(u.id) ?? null,
+  }));
 
   const userIdCounts = analyses.reduce<Record<string, number>>((acc, a) => {
     acc[a.user_id] = (acc[a.user_id] ?? 0) + 1;
@@ -860,13 +870,13 @@ async function fetchAdminMetrics(): Promise<AdminMetrics> {
 
   const totalShareViews = (sharesRes.data ?? []).reduce((sum, s) => sum + (s.view_count ?? 0), 0);
 
-  const signupsToday    = allUsers.filter(u => new Date(u.created_at) >= todayStart).length;
-  const signupsThisWeek = allUsers.filter(u => new Date(u.created_at) >= weekStart).length;
+  const signupsToday    = allUsers.filter(u => u.created_at && new Date(u.created_at) >= todayStart).length;
+  const signupsThisWeek = allUsers.filter(u => u.created_at && new Date(u.created_at) >= weekStart).length;
 
-  const users = allUsers.map(u => ({
+  const users = allUsers.map((u: any) => ({
     id: u.id,
-    email: u.email,
-    createdAt: u.created_at,
+    email: u.email ?? '(no email)',
+    createdAt: u.created_at ?? null,
     analysisCount: userIdCounts[u.id] ?? 0,
   }));
 
