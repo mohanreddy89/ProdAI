@@ -92,6 +92,17 @@ function DashboardInner() {
     if (mounted && !state.token) router.replace('/login');
   }, [state.token, router, mounted]);
 
+  // Fetch Jira status on every load so the Jira push buttons show correctly
+  // even after a page refresh (jiraConnected lives in memory, not localStorage).
+  useEffect(() => {
+    if (!state.token) return;
+    jiraApi.status()
+      .then(data => {
+        dispatch({ type: 'SET_JIRA_STATUS', connected: data.connected, baseUrl: data.baseUrl, projectKey: data.preferredProjectKey ?? undefined });
+      })
+      .catch(() => {}); // silently ignore — Jira not configured is normal
+  }, [state.token]);
+
   useEffect(() => {
     if (searchParams.get('onboarding') !== '1') return;
     const raw = localStorage.getItem('prodai_onboarding_feedback');

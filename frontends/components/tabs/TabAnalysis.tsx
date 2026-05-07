@@ -38,7 +38,23 @@ export default function TabAnalysis() {
         [{ role: 'system', content: system }, { role: 'user', content: user }],
         0.0
       );
-      const result = extractJson(content);
+      const raw = extractJson(content);
+      // Normalize all array fields — Cerebras sometimes returns a string instead of an
+      // array, which causes .map() to throw and crashes the whole page (no error boundary).
+      const toArr = (v: unknown, splitComma = false): unknown[] => {
+        if (Array.isArray(v)) return v;
+        if (typeof v === 'string') return splitComma ? v.split(',').map(s => s.trim()).filter(Boolean) : (v ? [v] : []);
+        return [];
+      };
+      const result = {
+        ...raw,
+        key_themes: toArr(raw.key_themes, true),
+        critical_issues: toArr(raw.critical_issues),
+        top_pain_points: toArr(raw.top_pain_points),
+        top_feature_requests: toArr(raw.top_feature_requests),
+        strategic_insights: toArr(raw.strategic_insights),
+        urgent_items: toArr(raw.urgent_items),
+      };
       dispatch({ type: 'SET_ANALYSIS', result });
       dispatch({ type: 'SET_ANALYSIS_NAME', name: analysisName });
     } catch (e: any) {
