@@ -22,41 +22,84 @@ export function buildAnalysisPrompt(
   analysisType: 'feature_requests' | 'pain_points' | 'comprehensive'
 ): { system: string; user: string } {
   const typeInstruction = {
-    feature_requests: 'Focus ONLY on feature requests — things users explicitly ask to be built.',
-    pain_points: 'Focus ONLY on pain points and problems. Rank by business impact: crashes > performance > UX > cosmetic.',
-    comprehensive: 'Comprehensive analysis: pain points, feature requests, sentiment. Rank by business impact.',
+    feature_requests:
+      'Focus on feature requests ONLY — things users explicitly ask to be built that do not yet exist. Do NOT classify positive feedback ("X works great") as feature requests.',
+    pain_points:
+      'Focus on pain points and problems users experience. Prioritise by business impact: revenue-blocking > crashes > performance > UX > cosmetic.',
+    comprehensive:
+      'Comprehensive analysis: pain points, feature requests, sentiment, strategic insights. Prioritise by business impact, not frequency.',
   }[analysisType];
 
-  // Truncate feedback to avoid token overflow
-  const ctx = feedbackCtx.length > 2000 ? feedbackCtx.slice(0, 2000) + '\n[...truncated]' : feedbackCtx;
+  const itemCount = feedbackCtx.split('\n').filter(l => l.match(/^\d+\./)).length;
+  const ctx = feedbackCtx.length > 3500 ? feedbackCtx.slice(0, 3500) + '\n[...truncated]' : feedbackCtx;
 
   return {
-    system: 'You are a product analysis AI. Respond with valid JSON only. No markdown fences.',
-    user: `Analyse this customer feedback. ${typeInstruction}
+    system: 'You are a senior product analysis AI. Respond with valid JSON only. No markdown fences.',
+    user: `You are a principal product manager analysing customer feedback with executive judgement. ${typeInstruction}
 
-RULES:
-- Base everything ONLY on the feedback below. Do not invent issues.
-- Rank by business impact: revenue-blocking > crashes > performance > UX > cosmetic.
-- Positive feedback ("X works great") is NOT a pain point or feature request.
-- If fewer than 3 items exist, set not_enough_data: true and data_confidence below 40.
+STRICT RULES:
+1. Use ONLY the ${itemCount} feedback item(s) below — never invent issues not present in the data.
+2. Rank by BUSINESS IMPACT: revenue-blocking > crashes > performance > UX > cosmetic.
+3. Positive feedback ("X works great") is NOT a pain point — route it to satisfaction_signals only.
+4. If fewer than 3 items: set not_enough_data: true and data_confidence below 40.
+5. ROOT CAUSE: For critical/high issues identify the mechanical cause, not just the category. Bad: "API issue". Good: "Sequential API calls with no parallelism cause timeout under load."
+6. SPIKE DETECTION: Multiple users hitting the same issue suddenly = likely release regression. Flag it.
+7. SILENT CRITICAL: 1 user reporting a crash or data loss is still P0 — flag it, never downplay it.
+8. DUPLICATES: Merge feedback items describing the same root issue into one canonical entry.
+9. CO-LOCATION: Group issues by screen/surface — 2+ issues on the same surface = combined fix candidate.
+10. CONFLICTING FEEDBACK: If users disagree on a feature, flag the conflict — do not make a recommendation without noting it.
 
-FEEDBACK:
+CUSTOMER FEEDBACK:
 ${ctx}
 
 Respond with ONLY valid JSON:
 {
-  "summary": "2-3 sentence executive summary of highest-impact issues",
+  "summary": "2-3 sentence executive summary: #1 revenue risk, #1 quick win, overall health",
   "not_enough_data": false,
   "data_confidence": 75,
+  "data_confidence_reason": "Based on N items from X distinct sources",
   "key_themes": ["theme1", "theme2", "theme3"],
   "sentiment_breakdown": {"positive": 0, "negative": 0, "neutral": 0, "mixed": 0},
-  "critical_issues": ["Revenue-blocking or crash issue"],
+  "critical_issues": ["Revenue-blocking or crash issue with evidence"],
+  "impact_tiers": {
+    "tier1_critical": ["Revenue-blocking or crash issues"],
+    "tier2_high": ["Core feature broken or severe performance degradation"],
+    "tier3_medium": ["UX issues, moderate performance problems"],
+    "tier4_low": ["Cosmetic, nice-to-have enhancements"]
+  },
   "top_pain_points": [
-    {"issue": "Pain point from feedback", "severity": "Critical|High|Medium|Low", "business_impact": "Why this matters"}
+    {"issue": "Precise pain point from feedback", "severity": "Critical|High|Medium|Low", "business_impact": "Revenue/retention consequence", "surface": "Screen or feature area affected"}
   ],
-  "top_feature_requests": ["Explicit user request for new feature only"],
-  "strategic_insights": ["Insight with business consequence"],
-  "urgent_items": ["Item needing immediate action"],
+  "top_feature_requests": ["Explicit user request for a new feature — only if user asked for it"],
+  "root_cause_analysis": [
+    {
+      "issue": "Issue title matching a critical_issue or top_pain_point",
+      "likely_cause": "API/Backend|Infrastructure/DevOps|Frontend/UI|Data/Database|Third-party Integration|Unknown",
+      "mechanical_reason": "Specific technical reason — e.g. 'Sequential API calls with no parallelism cause timeout'",
+      "evidence": "Direct reference or quote from the feedback",
+      "recommended_investigation": "Specific file, query, or system to check"
+    }
+  ],
+  "spike_detection": [
+    {"pattern": "Spike pattern observed", "suspected_trigger": "Likely cause", "affected_issues": ["issue"], "confidence": "High|Medium|Low"}
+  ],
+  "silent_critical_issues": [
+    {"issue": "Issue from feedback only", "why_silent": "Only 1 report but high severity", "recommended_action": "Specific action"}
+  ],
+  "conflicting_feedback": [
+    {"feature_or_area": "Feature", "pro_signal": "What some users like", "con_signal": "What others dislike", "recommendation": "Segment before acting"}
+  ],
+  "duplicate_issues": [
+    {"canonical_issue": "Root issue description", "duplicates": ["Alternative wording"], "merged_count": 2, "evidence_sources": "N users · M Jira tickets"}
+  ],
+  "co_location_clusters": [
+    {"surface": "Screen or feature area from feedback", "issues": ["Issue A", "Issue B"], "combined_investigation_candidate": true, "severity": "Critical|High|Medium|Low"}
+  ],
+  "satisfaction_signals": [
+    {"feedback": "Positive quote from user", "confidence_contribution": "Signal that X is working well"}
+  ],
+  "strategic_insights": ["Non-obvious insight with business consequence if ignored"],
+  "urgent_items": ["Action needed before next release"],
   "analysis_type": "${analysisType}"
 }`,
   };
@@ -70,11 +113,20 @@ export function buildRecommendationsPrompt(
   teamSize: string
 ): { system: string; user: string } {
   const criticalIssues = (analysis as any).critical_issues?.join(', ') || '';
+  const impactTiers = (analysis as any).impact_tiers
+    ? `Critical: ${((analysis as any).impact_tiers.tier1_critical || []).join(', ')}\nHigh: ${((analysis as any).impact_tiers.tier2_high || []).join(', ')}`
+    : '';
 
-  // Truncate to avoid overflow
-  const painPoints = analysis.top_pain_points.slice(0, 8).join(', ');
-  const featureReqs = analysis.top_feature_requests.slice(0, 5).join(', ');
-  const insights = analysis.strategic_insights.slice(0, 3).join(', ');
+  // top_pain_points may be strings or objects — extract text either way
+  const painPoints = Array.isArray(analysis.top_pain_points)
+    ? analysis.top_pain_points.slice(0, 8).map((p: any) => typeof p === 'string' ? p : p.issue || '').join(', ')
+    : '';
+  const featureReqs = Array.isArray(analysis.top_feature_requests)
+    ? analysis.top_feature_requests.slice(0, 5).map((f: any) => typeof f === 'string' ? f : f.feature || '').join(', ')
+    : '';
+  const insights = Array.isArray(analysis.strategic_insights)
+    ? analysis.strategic_insights.slice(0, 3).map((s: any) => typeof s === 'string' ? s : String(s)).join(', ')
+    : '';
 
   return {
     system: 'You are a product prioritisation AI. Respond with valid JSON array only. No markdown fences.',
@@ -84,6 +136,7 @@ ANALYSIS:
 Summary: ${analysis.summary}
 Key Themes: ${analysis.key_themes.slice(0, 5).join(', ')}
 ${criticalIssues ? `Critical Issues (rank first): ${criticalIssues}` : ''}
+${impactTiers ? `Impact Tiers:\n${impactTiers}` : ''}
 Pain Points: ${painPoints}
 Feature Requests: ${featureReqs}
 Insights: ${insights}
