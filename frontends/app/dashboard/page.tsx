@@ -84,10 +84,13 @@ function DashboardInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => { setMounted(true); }, []);
 
   useEffect(() => {
-    if (!state.token) router.replace('/login');
-  }, [state.token, router]);
+    if (mounted && !state.token) router.replace('/login');
+  }, [state.token, router, mounted]);
 
   useEffect(() => {
     if (searchParams.get('onboarding') !== '1') return;
@@ -130,7 +133,7 @@ function DashboardInner() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  if (!state.token) return null;
+  if (!mounted || !state.token) return null;
 
   const ActiveTab = TABS[state.activeTab] ?? TabHome;
   const meta = TAB_META[state.activeTab] ?? TAB_META[0];

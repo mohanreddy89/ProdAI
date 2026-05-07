@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useReducer, ReactNode } from 'react';
+import React, { createContext, useContext, useReducer, useEffect, ReactNode } from 'react';
 import type {
   User, FeedbackItem, JiraTicket, AnalysisResult,
   Recommendation, RoadmapItem, ProductSpec, HandoffPrompt, ChatMessage,
@@ -179,19 +179,21 @@ const AppContext = createContext<{
 } | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(reducer, initialState, () => {
-    if (typeof window === 'undefined') return initialState;
+  const [state, dispatch] = useReducer(reducer, initialState);
+
+  // Load auth from localStorage after hydration to avoid server/client mismatch
+  useEffect(() => {
     const token = localStorage.getItem('cpm_token');
     const userStr = localStorage.getItem('cpm_user');
     if (token && userStr) {
       try {
-        return { ...initialState, token, user: JSON.parse(userStr) };
+        dispatch({ type: 'LOGIN', user: JSON.parse(userStr), token });
       } catch {
-        return initialState;
+        localStorage.removeItem('cpm_token');
+        localStorage.removeItem('cpm_user');
       }
     }
-    return initialState;
-  });
+  }, []);
 
   return <AppContext.Provider value={{ state, dispatch }}>{children}</AppContext.Provider>;
 }

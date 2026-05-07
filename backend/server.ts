@@ -20,10 +20,13 @@ const app = express();
 app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3001;
 
-// Allowed origins: dev + any NEXT_PUBLIC_FRONTEND_URL set in env
+// Allowed origins: dev + production frontend URLs
 const ALLOWED_ORIGINS = [
   'http://localhost:3000',
   'http://localhost:8501',
+  'https://tryprodai.com',
+  'https://www.tryprodai.com',
+  'https://prod-ai-ten.vercel.app',
   process.env.FRONTEND_URL,
 ].filter(Boolean) as string[];
 
