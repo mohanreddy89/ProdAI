@@ -9,6 +9,7 @@ import aiRouter from './ai';
 import pipelineRunsRouter from './pipelineRuns';
 import outcomesRouter from './outcomes';
 import jiraRouter from './jira';
+import workflowRouter from './src/routes/workflow';
 import { supabase } from './supabase';
 import { log } from './logger';
 
@@ -85,6 +86,7 @@ app.use('/api/ai',           aiRouter); // AI router manages its own per-user ra
 app.use('/api/pipeline-runs', saveLimiter, pipelineRunsRouter);
 app.use('/api/outcomes',      saveLimiter, outcomesRouter);
 app.use('/api/jira',          jiraRouter); // OAuth start/callback + issue creation
+app.use('/api/workflow',      saveLimiter, workflowRouter);
 
 // Health check — includes uptime + memory for basic observability
 app.get('/health', (_req, res) => {

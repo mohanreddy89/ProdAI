@@ -137,3 +137,54 @@ export const aiApi = {
       body: JSON.stringify({ messages, temperature }),
     }),
 };
+
+// ── Workflow ─────────────────────────────────────────────────────────
+export interface WorkflowSession {
+  sessionId: string;
+  mode: 'strategic' | 'quick';
+  currentStage: string;
+  status: 'active' | 'completed' | 'failed';
+  createdAt?: string;
+}
+
+export interface StageResult {
+  stageId: string;
+  stageName: string;
+  output: Record<string, unknown>;
+  aiSummary: string;
+}
+
+export interface WorkflowContextEntry {
+  id: string;
+  sessionId: string;
+  stageName: string;
+  inputData: Record<string, unknown> | null;
+  outputData: Record<string, unknown> | null;
+  aiSummary: string | null;
+  createdAt: string;
+}
+
+export interface FullSession {
+  session: WorkflowSession;
+  stages: WorkflowContextEntry[];
+}
+
+export const workflowApi = {
+  start: (mode: 'strategic' | 'quick') =>
+    request<WorkflowSession>('/api/workflow/start', {
+      method: 'POST',
+      body: JSON.stringify({ mode }),
+    }),
+
+  executeStage: (sessionId: string, stageName: string, input: Record<string, unknown>) =>
+    request<StageResult>(`/api/workflow/${sessionId}/stage/${stageName}`, {
+      method: 'POST',
+      body: JSON.stringify({ input }),
+    }),
+
+  getSession: (sessionId: string) =>
+    request<FullSession>(`/api/workflow/${sessionId}`),
+
+  getStage: (sessionId: string, stageName: string) =>
+    request<WorkflowContextEntry>(`/api/workflow/${sessionId}/stage/${stageName}`),
+};

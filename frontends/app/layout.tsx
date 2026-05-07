@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { AppProvider } from '@/contexts/AppContext';
+import { WorkflowProvider } from '@/contexts/WorkflowContext';
 
 export const metadata: Metadata = {
   title: 'ProdAI — AI Product Workspace',
@@ -50,8 +51,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" style={{ background: 'var(--bg-base)' }}>
       <body style={{ background: 'var(--bg-base)', color: 'var(--text-primary)', fontFamily: 'var(--font-body)' }}>
         <AppProvider>
-          <MobileBanner />
-          <div className="desktop-only">{children}</div>
+          <WorkflowProvider>
+            <MobileBanner />
+            <div className="desktop-only">{children}</div>
+          </WorkflowProvider>
         </AppProvider>
       </body>
     </html>

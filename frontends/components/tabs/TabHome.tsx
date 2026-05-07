@@ -1,6 +1,7 @@
 'use client';
 
 import { useApp } from '@/contexts/AppContext';
+import { WorkflowStarter } from '@/components/WorkflowShell';
 
 /* ── icons ── */
 const Icons = {
@@ -184,6 +185,9 @@ export default function TabHome() {
 
   return (
     <div className="animate-fade-up">
+
+      {/* ── Workflow starter ── */}
+      <WorkflowStarter />
 
       {/* ── Hero header ── */}
       <div style={{ marginBottom: 32 }}>

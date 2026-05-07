@@ -4,6 +4,7 @@ import { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useApp } from '@/contexts/AppContext';
 import { jiraApi } from '@/lib/api';
+import { WorkflowShell } from '@/components/WorkflowShell';
 import Sidebar from '@/components/Sidebar';
 import TabHome from '@/components/tabs/TabHome';
 import TabInput from '@/components/tabs/TabInput';
@@ -248,9 +249,11 @@ function DashboardInner() {
 
           <main style={{ flex: 1, overflowY: 'auto', background: 'var(--bg-base)' }}>
             <div style={{ maxWidth: 960, margin: '0 auto', padding: '28px 32px' }}>
-              <div key={state.activeTab} className="tab-content-enter">
-                <ActiveTab />
-              </div>
+              <WorkflowShell>
+                <div key={state.activeTab} className="tab-content-enter">
+                  <ActiveTab />
+                </div>
+              </WorkflowShell>
             </div>
           </main>
         </div>
