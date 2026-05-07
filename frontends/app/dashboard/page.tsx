@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, Suspense } from 'react';
+import { useEffect, useState, Suspense, Component, ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useApp } from '@/contexts/AppContext';
 import { jiraApi } from '@/lib/api';
@@ -65,6 +65,50 @@ const SECTION_FIRST_TAB: Record<string, number> = {
   'Tools':     7,
   'Generate':  10,
 };
+
+// Catches render errors inside any tab so a single broken tab can't
+// crash the whole page. key=activeTab resets the boundary on tab switch.
+class TabErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean; error: string }
+> {
+  constructor(props: { children: ReactNode }) {
+    super(props);
+    this.state = { hasError: false, error: '' };
+  }
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, error: error.message };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div style={{
+          padding: '48px 24px', textAlign: 'center',
+          background: 'var(--bg-surface)', borderRadius: 12,
+          border: '1px solid rgba(220,38,38,0.2)',
+        }}>
+          <div style={{ fontSize: 32, marginBottom: 14 }}>⚠</div>
+          <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 8 }}>
+            This tab ran into a problem
+          </div>
+          <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 20, maxWidth: 380, margin: '0 auto 20px' }}>
+            {this.state.error || 'An unexpected error occurred. Try refreshing the page.'}
+          </div>
+          <button
+            onClick={() => this.setState({ hasError: false, error: '' })}
+            style={{
+              padding: '8px 20px', borderRadius: 8, fontSize: 13, fontWeight: 600,
+              background: 'var(--accent)', color: '#fff', border: 'none', cursor: 'pointer',
+            }}
+          >
+            Try again
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 function Chip({ label, color, bg, border }: { label: string; color: string; bg: string; border: string }) {
   return (
@@ -267,9 +311,11 @@ function DashboardInner() {
           <main style={{ flex: 1, overflowY: 'auto', background: 'var(--bg-base)' }}>
             <div style={{ maxWidth: 960, margin: '0 auto', padding: '28px 32px' }}>
               <WorkflowShell>
-                <div key={state.activeTab} className="tab-content-enter">
-                  <ActiveTab />
-                </div>
+                <TabErrorBoundary key={state.activeTab}>
+                  <div className="tab-content-enter">
+                    <ActiveTab />
+                  </div>
+                </TabErrorBoundary>
               </WorkflowShell>
             </div>
           </main>

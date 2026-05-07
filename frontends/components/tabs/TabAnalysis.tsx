@@ -29,6 +29,9 @@ export default function TabAnalysis() {
 
   const total = state.feedbackItems.length + state.jiraTickets.length;
 
+  // Safe array helper — Cerebras sometimes returns a string instead of an array
+  const arr = (v: unknown): unknown[] => Array.isArray(v) ? v : (typeof v === 'string' && v ? [v] : []);
+
   async function runAnalysis() {
     setError(''); setLoading(true);
     try {
@@ -202,7 +205,7 @@ export default function TabAnalysis() {
           <div className="summary-card">{r.summary}</div>
 
           {/* Critical Issues banner */}
-          {(r as any).critical_issues?.length > 0 && (
+          {arr((r as any).critical_issues).length > 0 && (
             <div style={{
               marginBottom: 16,
               background: 'var(--red-dim)',
@@ -214,8 +217,8 @@ export default function TabAnalysis() {
                 🚨 Critical Issues — Fix First
               </div>
               <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 5 }}>
-                {(r as any).critical_issues.map((item: string, i: number) => (
-                  <Bullet key={i} color="var(--red)" text={item} />
+                {arr((r as any).critical_issues).map((item: any, i: number) => (
+                  <Bullet key={i} color="var(--red)" text={typeof item === 'string' ? item : String(item)} />
                 ))}
               </ul>
             </div>
@@ -252,13 +255,13 @@ export default function TabAnalysis() {
               <div className="card">
                 <div className="section-title">Key Themes</div>
                 <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {r.key_themes?.map((t: string, i: number) => <Bullet key={i} color="var(--accent)" text={t} />)}
+                  {arr(r.key_themes).map((t: any, i: number) => <Bullet key={i} color="var(--accent)" text={typeof t === 'string' ? t : String(t)} />)}
                 </ul>
               </div>
               <div className="card">
                 <div className="section-title">Top Pain Points</div>
                 <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {r.top_pain_points?.map((p: any, i: number) => {
+                  {arr(r.top_pain_points).map((p: any, i: number) => {
                     const text = typeof p === 'string' ? p : p.issue;
                     const severity = typeof p === 'object' ? p.severity : null;
                     const impact = typeof p === 'object' ? p.business_impact : null;
@@ -285,13 +288,13 @@ export default function TabAnalysis() {
               <div className="card">
                 <div className="section-title">Feature Requests</div>
                 <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {r.top_feature_requests?.map((f: string, i: number) => <Bullet key={i} color="var(--green)" text={f} />)}
+                  {arr(r.top_feature_requests).map((f: any, i: number) => <Bullet key={i} color="var(--green)" text={typeof f === 'string' ? f : String(f)} />)}
                 </ul>
               </div>
               <div className="card">
                 <div className="section-title">Strategic Insights</div>
                 <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {r.strategic_insights?.map((s: string, i: number) => <Bullet key={i} color="var(--amber)" text={s} />)}
+                  {arr(r.strategic_insights).map((s: any, i: number) => <Bullet key={i} color="var(--amber)" text={typeof s === 'string' ? s : String(s)} />)}
                 </ul>
               </div>
             </div>
@@ -537,7 +540,7 @@ export default function TabAnalysis() {
             </div>
           )}
 
-          {r.urgent_items?.length > 0 && (
+          {arr(r.urgent_items).length > 0 && (
             <div style={{
               marginTop: 16,
               background: 'var(--amber-dim)',
@@ -547,7 +550,7 @@ export default function TabAnalysis() {
               fontSize: 13,
               color: 'var(--amber)',
             }}>
-              <strong>Urgent:</strong> {r.urgent_items.join(' · ')}
+              <strong>Urgent:</strong> {arr(r.urgent_items).join(' · ')}
             </div>
           )}
 
