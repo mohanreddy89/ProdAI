@@ -20,23 +20,25 @@ import TabPRD from '@/components/tabs/TabPRD';
 import TabDevTickets from '@/components/tabs/TabDevTickets';
 import TabProfile from '@/components/tabs/TabProfile';
 import TabOutcome from '@/components/tabs/TabOutcome';
+import TabStrategicDevTickets from '@/components/tabs/TabStrategicDevTickets';
 
-/* index 0 = Home, 1 = Input, 2 = Analysis … 10 = PRD, 11 = Dev Tickets */
+/* index 0 = Home, 1 = Input, 2 = Analysis … 10 = PRD, 11 = Dev Tickets (Generate), 14 = Strategic Dev Tickets */
 const TABS = [
-  TabHome,           // 0
-  TabInput,          // 1
-  TabAnalysis,       // 2
-  TabRecommendations,// 3
-  TabRoadmap,        // 4
-  TabSpec,           // 5
-  TabHandoff,        // 6
-  TabAsk,            // 7
-  TabSaved,          // 8
-  TabShare,          // 9
-  TabPRD,            // 10
-  TabDevTickets,     // 11
-  TabProfile,        // 12
-  TabOutcome,        // 13
+  TabHome,                  // 0
+  TabInput,                 // 1
+  TabAnalysis,              // 2
+  TabRecommendations,       // 3
+  TabRoadmap,               // 4
+  TabSpec,                  // 5
+  TabHandoff,               // 6
+  TabAsk,                   // 7
+  TabSaved,                 // 8
+  TabShare,                 // 9
+  TabPRD,                   // 10
+  TabDevTickets,            // 11
+  TabProfile,               // 12
+  TabOutcome,               // 13
+  TabStrategicDevTickets,   // 14
 ];
 
 const TAB_META = [
@@ -54,6 +56,7 @@ const TAB_META = [
   { label: 'Dev Tickets',     section: 'Generate' },
   { label: 'Account',         section: null },
   { label: 'Outcomes',        section: 'Tools' },
+  { label: 'Dev Tickets',     section: 'Outputs' },
 ];
 
 const SECTION_FIRST_TAB: Record<string, number> = {

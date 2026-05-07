@@ -20,7 +20,7 @@ const STRATEGIC_STAGES: StageDefinition[] = [
   { key: 'roadmap',         label: 'Roadmap',         tab: 4  },
   { key: 'spec',            label: 'Spec',            tab: 5  },
   { key: 'handoff',         label: 'Handoff',         tab: 6  },
-  { key: 'devtickets',      label: 'Dev Tickets',     tab: 11 },
+  { key: 'devtickets',      label: 'Dev Tickets',     tab: 14 },
 ];
 
 // ── Completion derived from AppContext data ───────────────────────────────────
@@ -35,7 +35,7 @@ function isStageCompleted(
     case 'roadmap':         return appState.roadmap.length > 0;
     case 'spec':            return !!appState.productSpec;
     case 'handoff':         return !!appState.handoffPrompt;
-    case 'devtickets':      return appState.devTickets.length > 0;
+    case 'devtickets':      return !!(appState.handoffPrompt?.tasks?.length);
     default:                return false;
   }
 }
