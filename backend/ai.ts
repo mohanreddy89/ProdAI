@@ -145,7 +145,7 @@ router.post('/chat', authenticateToken, async (req: AuthRequest, res: Response) 
       });
     }
 
-    const { messages, temperature = 0.0, max_tokens = 8192 } = req.body;
+    const { messages, temperature = 0.0, max_tokens = 3000 } = req.body;
 
     if (!Array.isArray(messages) || messages.length === 0) {
       return res.status(400).json({ error: 'messages array is required' });
