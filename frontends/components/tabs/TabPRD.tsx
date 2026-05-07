@@ -154,6 +154,10 @@ function MoSCoWBadge({ priority }: { priority: string }) {
 export default function TabPRD() {
   const { state, dispatch } = useApp();
 
+  function goToJiraTickets() {
+    dispatch({ type: 'SET_TAB', tab: 11 });
+  }
+
   /* ── form state ── */
   const [requirement, setRequirement] = useState('');
   const [audience, setAudience]       = useState('');
@@ -924,6 +928,47 @@ export default function TabPRD() {
                 </div>
               </div>
             ))}
+          </div>
+
+          {/* ── Generate Jira Tickets CTA ── */}
+          <div style={{
+            marginTop: 8,
+            padding: '20px 24px',
+            background: 'linear-gradient(135deg, rgba(91,76,245,0.06) 0%, rgba(124,58,237,0.06) 100%)',
+            border: '1px solid rgba(91,76,245,0.18)',
+            borderRadius: 'var(--radius-xl)',
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            gap: 16, flexWrap: 'wrap',
+          }}>
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 3 }}>
+                Ready to build?
+              </div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                Turn this PRD into dev-ready Jira tickets with one click.
+              </div>
+            </div>
+            <button
+              onClick={goToJiraTickets}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 8,
+                padding: '10px 20px', borderRadius: 'var(--radius-lg)',
+                background: 'var(--accent)', color: '#fff',
+                fontSize: 13.5, fontWeight: 700,
+                border: 'none', cursor: 'pointer',
+                fontFamily: 'var(--font-body)',
+                boxShadow: 'var(--shadow-accent)',
+                transition: 'opacity 0.15s',
+                whiteSpace: 'nowrap', flexShrink: 0,
+              }}
+              onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.opacity = '0.88'; }}
+              onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.opacity = '1'; }}
+            >
+              Generate Jira Tickets
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>
+              </svg>
+            </button>
           </div>
 
         </div>
