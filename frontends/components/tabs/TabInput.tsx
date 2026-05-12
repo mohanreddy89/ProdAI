@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import type { JiraTicket, FeedbackItem } from '@/lib/types';
 
@@ -63,47 +63,87 @@ const InfoIcon = () => (
 );
 
 /* ─────────────────────────────────────────────────────────
-   Jira CSV parser  (bulk import, one ticket per line)
-   Supported formats (one per line):
-     Title only          →  "Fix login bug"
-     Title | Priority    →  "Fix login bug | High"
-     ID | Title | Pri    →  "PM-101 | Fix login bug | Critical"
-     ID | Title | Desc | Pri  →  "PM-101 | Fix login bug | Some description | Medium"
-   Also handles comma-separated CSVs with same column order.
+   Proper RFC-4180 CSV row parser (handles quoted fields)
+───────────────────────────────────────────────────────── */
+function parseCSVRow(row: string): string[] {
+  const fields: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < row.length; i++) {
+    const ch = row[i];
+    if (ch === '"') {
+      if (inQuotes && row[i + 1] === '"') { current += '"'; i++; }
+      else { inQuotes = !inQuotes; }
+    } else if (ch === ',' && !inQuotes) {
+      fields.push(current.trim()); current = '';
+    } else {
+      current += ch;
+    }
+  }
+  fields.push(current.trim());
+  return fields;
+}
+
+/* ─────────────────────────────────────────────────────────
+   Jira CSV parser
+   — Jira export CSV (header row with Summary / Issue key / Priority)
+     → extracts only those three columns
+   — Fallback pipe/comma format (one ticket per line):
+       Title only          →  "Fix login bug"
+       Title | Priority    →  "Fix login bug | High"
+       ID | Title | Pri    →  "PM-101 | Fix login bug | Critical"
+       ID | Title | Desc | Pri  →  "PM-101 | Fix login bug | Some description | Medium"
 ───────────────────────────────────────────────────────── */
 function parseJiraCSV(raw: string, nextIndex: number): JiraTicket[] {
-  const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
+  const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  if (lines.length === 0) return [];
+
   const tickets: JiraTicket[] = [];
   const validPriorities = new Set(['critical', 'high', 'medium', 'low']);
+  const normPri = (s: string): typeof PRIORITIES[number] | null => {
+    const lower = s.toLowerCase();
+    if (validPriorities.has(lower)) return (lower.charAt(0).toUpperCase() + lower.slice(1)) as typeof PRIORITIES[number];
+    return null;
+  };
 
+  // Detect real Jira CSV export by checking header row for known column names
+  const headerCols = parseCSVRow(lines[0]).map(h => h.toLowerCase().replace(/[^a-z ]/g, '').trim());
+  const summaryIdx  = headerCols.findIndex(h => h === 'summary');
+  const issueKeyIdx = headerCols.findIndex(h => h === 'issue key');
+
+  if (summaryIdx !== -1 && issueKeyIdx !== -1) {
+    const priorityIdx    = headerCols.findIndex(h => h === 'priority');
+    const descriptionIdx = headerCols.findIndex(h => h === 'description');
+    let autoIdx = nextIndex;
+    for (let i = 1; i < lines.length; i++) {
+      const cols       = parseCSVRow(lines[i]);
+      const summary    = cols[summaryIdx]     || '';
+      const issueKey   = cols[issueKeyIdx]    || `PM-${autoIdx++}`;
+      const rawPri     = priorityIdx    !== -1 ? cols[priorityIdx]    || '' : '';
+      const description = descriptionIdx !== -1 ? cols[descriptionIdx] || '' : '';
+      const priority   = normPri(rawPri) ?? 'Medium';
+      if (summary) tickets.push({ id: issueKey, title: summary, description, priority, votes: 0 });
+    }
+    return tickets;
+  }
+
+  // Fallback: pipe- or comma-separated one-ticket-per-line format
   lines.forEach((line, i) => {
-    // detect separator: pipe or comma
-    const sep = line.includes('|') ? '|' : ',';
+    const sep   = line.includes('|') ? '|' : ',';
     const parts = line.split(sep).map(p => p.trim());
 
-    let id = `PM-${nextIndex + i + 1}`;
-    let title = '';
+    let id          = `PM-${nextIndex + i + 1}`;
+    let title       = '';
     let description = '';
     let priority: typeof PRIORITIES[number] = 'Medium';
-
-    const normPri = (s: string): typeof PRIORITIES[number] | null => {
-      const lower = s.toLowerCase();
-      if (validPriorities.has(lower)) return (lower.charAt(0).toUpperCase() + lower.slice(1)) as typeof PRIORITIES[number];
-      return null;
-    };
 
     if (parts.length === 1) {
       title = parts[0];
     } else if (parts.length === 2) {
-      // Could be: Title | Priority  OR  ID | Title
       const p1 = normPri(parts[1]);
-      if (p1) {
-        title = parts[0]; priority = p1;
-      } else {
-        id = parts[0]; title = parts[1];
-      }
+      if (p1) { title = parts[0]; priority = p1; }
+      else    { id = parts[0]; title = parts[1]; }
     } else if (parts.length === 3) {
-      // ID | Title | Priority  OR  ID | Title | Description
       const p2 = normPri(parts[2]);
       id = parts[0]; title = parts[1];
       if (p2) { priority = p2; } else { description = parts[2]; }
@@ -267,6 +307,23 @@ export default function TabInput() {
   const [csvText, setCsvText]   = useState('');
   const [csvPreview, setCsvPreview] = useState<JiraTicket[]>([]);
   const [csvParsed, setCsvParsed]   = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const text = ev.target?.result as string;
+      const tickets = parseJiraCSV(text, state.jiraTickets.length);
+      setCsvText(text);
+      setCsvPreview(tickets);
+      setCsvParsed(true);
+      setCsvOpen(true);
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  }
 
   /* ── actions ── */
   function addFeedback() {
@@ -503,6 +560,15 @@ export default function TabInput() {
         <div>
           <SectionHeader label="Jira Tickets" count={state.jiraTickets.length} color="var(--cyan)" />
 
+          {/* Hidden file input — always mounted */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".csv"
+            style={{ display: 'none' }}
+            onChange={handleFileUpload}
+          />
+
           {/* Manual-add card */}
           <div className="card" style={{ marginBottom: 12 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -552,10 +618,19 @@ export default function TabInput() {
                 />
               </div>
             </div>
-            <button className="btn-primary" style={{ width: '100%', justifyContent: 'center', gap: 6, marginTop: 10 }}
-              onClick={addJira} disabled={!jiraTitle.trim()}>
-              <PlusIcon /> Add Ticket
-            </button>
+            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+              <button className="btn-primary" style={{ flex: 1, justifyContent: 'center', gap: 6 }}
+                onClick={addJira} disabled={!jiraTitle.trim()}>
+                <PlusIcon /> Add Ticket
+              </button>
+              <button
+                className="btn-secondary"
+                style={{ flex: 1, justifyContent: 'center', gap: 6 }}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <ImportIcon /> Import CSV
+              </button>
+            </div>
           </div>
 
           {/* CSV Import panel */}
@@ -589,7 +664,7 @@ export default function TabInput() {
                 }}>
                   <span style={{ flexShrink: 0, marginTop: 1, color: 'var(--cyan)', opacity: 0.7 }}><InfoIcon /></span>
                   <div>
-                    <strong style={{ color: 'var(--text-secondary)', display: 'block', marginBottom: 3 }}>Supported formats (one per line or CSV):</strong>
+                    <strong style={{ color: 'var(--text-secondary)', display: 'block', marginBottom: 3 }}>Paste format (one ticket per line):</strong>
                     <code style={{ fontFamily: 'var(--font-mono)', fontSize: 10.5 }}>
                       Fix login bug<br/>
                       Fix login bug | High<br/>
