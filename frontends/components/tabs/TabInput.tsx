@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import type { JiraTicket, FeedbackItem } from '@/lib/types';
 
@@ -183,13 +183,45 @@ function JiraEditRow({
   const [title, setTitle]     = useState(ticket.title);
   const [desc, setDesc]       = useState(ticket.description);
   const [pri, setPri]         = useState<typeof PRIORITIES[number]>(ticket.priority);
-  const [showDesc, setShowDesc] = useState(!!ticket.description);
+  const rowRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    rowRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, []);
 
   return (
-    <div className="list-item editing animate-scale-in" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+    <div ref={rowRef} className="list-item editing animate-scale-in"
+      style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, width: '100%', boxSizing: 'border-box' }}>
 
-      {/* Save / Cancel always at top — never pushed off screen */}
-      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+      <div>
+        <label className="label">Title</label>
+        <input className="input" style={{ fontSize: 12.5, padding: '7px 10px', width: '100%', boxSizing: 'border-box' }}
+          value={title} onChange={e => setTitle(e.target.value)} autoFocus />
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+        <div>
+          <label className="label">ID</label>
+          <input className="input" style={{ fontSize: 12.5, padding: '7px 10px', width: '100%', boxSizing: 'border-box' }}
+            value={id} onChange={e => setId(e.target.value)} />
+        </div>
+        <div>
+          <label className="label">Priority</label>
+          <select className="select" style={{ fontSize: 12.5, padding: '7px 10px', width: '100%', boxSizing: 'border-box' }}
+            value={pri} onChange={e => setPri(e.target.value as typeof PRIORITIES[number])}>
+            {PRIORITIES.map(p => <option key={p}>{p}</option>)}
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label className="label">Description</label>
+        <textarea className="input"
+          style={{ fontSize: 12.5, padding: '7px 10px', height: 72, maxHeight: 72, overflowY: 'auto', resize: 'none', width: '100%', boxSizing: 'border-box' }}
+          value={desc} onChange={e => setDesc(e.target.value)} rows={3} />
+      </div>
+
+      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', paddingTop: 2 }}>
         <button className="btn-ghost" style={{ fontSize: 12, padding: '5px 12px', gap: 5 }} onClick={onCancel}>
           <XIcon /> Cancel
         </button>
@@ -199,39 +231,6 @@ function JiraEditRow({
           <CheckIcon /> Save
         </button>
       </div>
-
-      <div>
-        <label className="label">Title</label>
-        <input className="input" style={{ fontSize: 12.5, padding: '7px 10px' }}
-          value={title} onChange={e => setTitle(e.target.value)} autoFocus />
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-        <div>
-          <label className="label">ID</label>
-          <input className="input" style={{ fontSize: 12.5, padding: '7px 10px' }}
-            value={id} onChange={e => setId(e.target.value)} />
-        </div>
-        <div>
-          <label className="label">Priority</label>
-          <select className="select" style={{ fontSize: 12.5, padding: '7px 10px' }}
-            value={pri} onChange={e => setPri(e.target.value as typeof PRIORITIES[number])}>
-            {PRIORITIES.map(p => <option key={p}>{p}</option>)}
-          </select>
-        </div>
-      </div>
-
-      {showDesc ? (
-        <div>
-          <label className="label">Description</label>
-          <textarea className="input" style={{ fontSize: 12.5, padding: '7px 10px', maxHeight: 100, overflowY: 'auto', resize: 'vertical' }}
-            value={desc} onChange={e => setDesc(e.target.value)} rows={3} />
-        </div>
-      ) : (
-        <button className="btn-ghost" style={{ fontSize: 11, padding: '2px 6px', color: 'var(--text-muted)', alignSelf: 'flex-start' }}
-          onClick={() => setShowDesc(true)}>
-          + Add description
-        </button>
-      )}
     </div>
   );
 }
@@ -569,7 +568,7 @@ export default function TabInput() {
         {/* ══════════════════════════════════════════════
             RIGHT — JIRA TICKETS
         ══════════════════════════════════════════════ */}
-        <div>
+        <div style={{ minWidth: 0, overflow: 'hidden' }}>
           <SectionHeader label="Jira Tickets" count={state.jiraTickets.length} color="var(--cyan)" />
 
           {/* Hidden file input — always mounted */}
@@ -712,22 +711,22 @@ export default function TabInput() {
                   </>
                 )}
 
-                {/* Buttons ABOVE preview — always visible */}
-                <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+                {/* Buttons stacked — never overflow horizontally */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
                   {!csvParsed ? (
-                    <button className="btn-secondary" style={{ flex: 1, minWidth: 120, justifyContent: 'center' }}
+                    <button className="btn-secondary" style={{ width: '100%', justifyContent: 'center' }}
                       onClick={parseCSV} disabled={!csvText.trim()}>
                       Preview import
                     </button>
                   ) : (
                     <>
-                      <button className="btn-ghost" style={{ fontSize: 12, whiteSpace: 'nowrap' }}
-                        onClick={() => { setCsvParsed(false); setCsvPreview([]); setCsvFileName(''); setCsvText(''); }}>
-                        Re-parse
-                      </button>
-                      <button className="btn-primary" style={{ flex: 1, minWidth: 140, justifyContent: 'center', gap: 6, whiteSpace: 'nowrap' }}
+                      <button className="btn-primary" style={{ width: '100%', justifyContent: 'center', gap: 6 }}
                         onClick={importCSV} disabled={csvPreview.length === 0}>
                         <ImportIcon /> Import {csvPreview.length} ticket{csvPreview.length !== 1 ? 's' : ''}
+                      </button>
+                      <button className="btn-ghost" style={{ width: '100%', justifyContent: 'center', fontSize: 12 }}
+                        onClick={() => { setCsvParsed(false); setCsvPreview([]); setCsvFileName(''); setCsvText(''); }}>
+                        Re-parse
                       </button>
                     </>
                   )}
