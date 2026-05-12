@@ -186,7 +186,20 @@ function JiraEditRow({
   const [showDesc, setShowDesc] = useState(!!ticket.description);
 
   return (
-    <div className="list-item editing animate-scale-in" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10, maxHeight: '70vh', overflowY: 'auto' }}>
+    <div className="list-item editing animate-scale-in" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+
+      {/* Save / Cancel always at top — never pushed off screen */}
+      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <button className="btn-ghost" style={{ fontSize: 12, padding: '5px 12px', gap: 5 }} onClick={onCancel}>
+          <XIcon /> Cancel
+        </button>
+        <button className="btn-primary" style={{ fontSize: 12, padding: '5px 14px', gap: 5 }}
+          onClick={() => onSave({ id, title, description: desc, priority: pri, votes: 0 })}
+          disabled={!title.trim()}>
+          <CheckIcon /> Save
+        </button>
+      </div>
+
       <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 8 }}>
         <div>
           <label className="label">Title</label>
@@ -210,7 +223,7 @@ function JiraEditRow({
       {showDesc ? (
         <div>
           <label className="label">Description</label>
-          <textarea className="input" style={{ fontSize: 12.5, padding: '7px 10px', minHeight: 60, maxHeight: 140, overflowY: 'auto', resize: 'vertical' }}
+          <textarea className="input" style={{ fontSize: 12.5, padding: '7px 10px', maxHeight: 100, overflowY: 'auto', resize: 'vertical' }}
             value={desc} onChange={e => setDesc(e.target.value)} rows={3} />
         </div>
       ) : (
@@ -219,17 +232,6 @@ function JiraEditRow({
           + Add description
         </button>
       )}
-
-      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', position: 'sticky', bottom: 0, background: 'var(--bg-card)', paddingTop: 6, paddingBottom: 2, zIndex: 1 }}>
-        <button className="btn-ghost" style={{ fontSize: 12, padding: '5px 12px', gap: 5 }} onClick={onCancel}>
-          <XIcon /> Cancel
-        </button>
-        <button className="btn-primary" style={{ fontSize: 12, padding: '5px 14px', gap: 5 }}
-          onClick={() => onSave({ id, title, description: desc, priority: pri, votes: 0 })}
-          disabled={!title.trim()}>
-          <CheckIcon /> Save
-        </button>
-      </div>
     </div>
   );
 }
@@ -311,10 +313,11 @@ export default function TabInput() {
   const [jiraEditIdx, setJiraEditIdx] = useState<number | null>(null);
 
   /* ── jira csv import ── */
-  const [csvOpen, setCsvOpen]   = useState(false);
-  const [csvText, setCsvText]   = useState('');
+  const [csvOpen, setCsvOpen]       = useState(false);
+  const [csvText, setCsvText]       = useState('');
   const [csvPreview, setCsvPreview] = useState<JiraTicket[]>([]);
   const [csvParsed, setCsvParsed]   = useState(false);
+  const [csvFileName, setCsvFileName] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -325,6 +328,7 @@ export default function TabInput() {
       const text = ev.target?.result as string;
       const tickets = parseJiraCSV(text, state.jiraTickets.length);
       setCsvText(text);
+      setCsvFileName(file.name);
       setCsvPreview(tickets);
       setCsvParsed(true);
       setCsvOpen(true);
@@ -644,7 +648,7 @@ export default function TabInput() {
           {/* CSV Import panel */}
           <div className={`import-panel ${csvOpen ? 'open' : ''}`} style={{ marginBottom: 12 }}>
             <button
-              onClick={() => { setCsvOpen(!csvOpen); setCsvParsed(false); setCsvPreview([]); }}
+              onClick={() => { setCsvOpen(!csvOpen); setCsvParsed(false); setCsvPreview([]); setCsvFileName(''); setCsvText(''); }}
               style={{
                 width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                 fontSize: 12.5, fontWeight: 500, color: 'var(--text-secondary)',
@@ -663,36 +667,85 @@ export default function TabInput() {
 
             {csvOpen && (
               <div style={{ marginTop: 12 }} className="animate-slide-down">
-                {/* Format hint */}
-                <div style={{
-                  display: 'flex', gap: 7, alignItems: 'flex-start',
-                  background: 'var(--bg-raised)', border: '1px solid var(--border-subtle)',
-                  borderRadius: 8, padding: '10px 12px', marginBottom: 10,
-                  fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.6,
-                }}>
-                  <span style={{ flexShrink: 0, marginTop: 1, color: 'var(--cyan)', opacity: 0.7 }}><InfoIcon /></span>
-                  <div>
-                    <strong style={{ color: 'var(--text-secondary)', display: 'block', marginBottom: 3 }}>Paste format (one ticket per line):</strong>
-                    <code style={{ fontFamily: 'var(--font-mono)', fontSize: 10.5 }}>
-                      Fix login bug<br/>
-                      Fix login bug | High<br/>
-                      PM-101 | Fix login bug | Critical<br/>
-                      PM-101 | Fix login bug | Description here | Medium
-                    </code>
+
+                {csvFileName ? (
+                  /* ── File loaded indicator ── */
+                  <div style={{
+                    display: 'flex', alignItems: 'center', gap: 8,
+                    background: 'var(--bg-raised)', border: '1px solid var(--border-subtle)',
+                    borderRadius: 8, padding: '9px 12px', marginBottom: 10,
+                    fontSize: 11.5, color: 'var(--text-secondary)',
+                  }}>
+                    <span style={{ color: 'var(--cyan)', display: 'flex', flexShrink: 0 }}><ImportIcon /></span>
+                    <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <strong>{csvFileName}</strong> — {csvPreview.length} ticket{csvPreview.length !== 1 ? 's' : ''} detected
+                    </span>
+                    <button className="btn-ghost" style={{ fontSize: 11, padding: '2px 8px', flexShrink: 0 }}
+                      onClick={() => { setCsvFileName(''); setCsvText(''); setCsvParsed(false); setCsvPreview([]); }}>
+                      ✕ Clear
+                    </button>
                   </div>
+                ) : (
+                  /* ── Manual paste: format hint + textarea ── */
+                  <>
+                    <div style={{
+                      display: 'flex', gap: 7, alignItems: 'flex-start',
+                      background: 'var(--bg-raised)', border: '1px solid var(--border-subtle)',
+                      borderRadius: 8, padding: '10px 12px', marginBottom: 10,
+                      fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.6,
+                    }}>
+                      <span style={{ flexShrink: 0, marginTop: 1, color: 'var(--cyan)', opacity: 0.7 }}><InfoIcon /></span>
+                      <div>
+                        <strong style={{ color: 'var(--text-secondary)', display: 'block', marginBottom: 3 }}>Paste format (one ticket per line):</strong>
+                        <code style={{ fontFamily: 'var(--font-mono)', fontSize: 10.5 }}>
+                          Fix login bug<br/>
+                          Fix login bug | High<br/>
+                          PM-101 | Fix login bug | Critical<br/>
+                          PM-101 | Fix login bug | Description here | Medium
+                        </code>
+                      </div>
+                    </div>
+                    <textarea className="input" rows={5}
+                      style={{ maxHeight: 120, overflowY: 'auto', resize: 'vertical' }}
+                      placeholder={"PM-101 | Fix login bug | Critical\nPM-102 | Add dark mode | Medium\nPM-103 | Export to CSV | Low"}
+                      value={csvText} onChange={e => { setCsvText(e.target.value); setCsvParsed(false); setCsvPreview([]); }} />
+                  </>
+                )}
+
+                {/* Buttons ABOVE preview — always visible */}
+                <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                  {!csvParsed ? (
+                    <button className="btn-secondary" style={{ flex: 1, justifyContent: 'center' }}
+                      onClick={parseCSV} disabled={!csvText.trim()}>
+                      Preview import
+                    </button>
+                  ) : (
+                    <>
+                      <button className="btn-ghost" style={{ fontSize: 12 }}
+                        onClick={() => { setCsvParsed(false); setCsvPreview([]); setCsvFileName(''); setCsvText(''); }}>
+                        Re-parse
+                      </button>
+                      <button className="btn-primary" style={{ flex: 1, justifyContent: 'center', gap: 6 }}
+                        onClick={importCSV} disabled={csvPreview.length === 0}>
+                        <ImportIcon /> Import {csvPreview.length} ticket{csvPreview.length !== 1 ? 's' : ''}
+                      </button>
+                    </>
+                  )}
                 </div>
 
-                <textarea className="input" rows={6}
-                  placeholder={"PM-101 | Fix login bug | Critical\nPM-102 | Add dark mode | Medium\nPM-103 | Export to CSV | Low"}
-                  value={csvText} onChange={e => { setCsvText(e.target.value); setCsvParsed(false); setCsvPreview([]); }} />
+                {csvParsed && csvPreview.length === 0 && (
+                  <div style={{ marginTop: 8, fontSize: 12, color: 'var(--red)', textAlign: 'center' }} className="animate-fade-in">
+                    No valid tickets found — check your format above.
+                  </div>
+                )}
 
-                {/* Preview */}
+                {/* Preview list — below buttons, scrollable */}
                 {csvParsed && csvPreview.length > 0 && (
                   <div style={{ marginTop: 10 }} className="animate-fade-in">
                     <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 6, fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase' }}>
                       Preview — {csvPreview.length} ticket{csvPreview.length !== 1 ? 's' : ''} detected
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, maxHeight: 280, overflowY: 'auto' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, maxHeight: 260, overflowY: 'auto' }}>
                       {csvPreview.map((t, i) => (
                         <div key={i} className="list-item" style={{ alignItems: 'flex-start' }}>
                           <div className={`priority-dot ${PRIORITY_DOT[t.priority]}`} style={{ marginTop: 4, flexShrink: 0 }} />
@@ -720,32 +773,6 @@ export default function TabInput() {
                     </div>
                   </div>
                 )}
-
-                {csvParsed && csvPreview.length === 0 && (
-                  <div style={{ marginTop: 8, fontSize: 12, color: 'var(--red)', textAlign: 'center' }} className="animate-fade-in">
-                    No valid tickets found — check your format above.
-                  </div>
-                )}
-
-                <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                  {!csvParsed ? (
-                    <button className="btn-secondary" style={{ flex: 1, justifyContent: 'center' }}
-                      onClick={parseCSV} disabled={!csvText.trim()}>
-                      Preview import
-                    </button>
-                  ) : (
-                    <>
-                      <button className="btn-ghost" style={{ fontSize: 12 }}
-                        onClick={() => { setCsvParsed(false); setCsvPreview([]); }}>
-                        Re-parse
-                      </button>
-                      <button className="btn-primary" style={{ flex: 1, justifyContent: 'center', gap: 6 }}
-                        onClick={importCSV} disabled={csvPreview.length === 0}>
-                        <ImportIcon /> Import {csvPreview.length} ticket{csvPreview.length !== 1 ? 's' : ''}
-                      </button>
-                    </>
-                  )}
-                </div>
               </div>
             )}
           </div>
