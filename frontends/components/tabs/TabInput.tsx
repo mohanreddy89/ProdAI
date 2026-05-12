@@ -186,7 +186,7 @@ function JiraEditRow({
   const [showDesc, setShowDesc] = useState(!!ticket.description);
 
   return (
-    <div className="list-item editing animate-scale-in" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+    <div className="list-item editing animate-scale-in" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10, maxHeight: '70vh', overflowY: 'auto' }}>
       <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 8 }}>
         <div>
           <label className="label">Title</label>
@@ -210,8 +210,8 @@ function JiraEditRow({
       {showDesc ? (
         <div>
           <label className="label">Description</label>
-          <textarea className="input" style={{ fontSize: 12.5, padding: '7px 10px', minHeight: 60 }}
-            value={desc} onChange={e => setDesc(e.target.value)} rows={2} />
+          <textarea className="input" style={{ fontSize: 12.5, padding: '7px 10px', minHeight: 60, maxHeight: 140, overflowY: 'auto', resize: 'vertical' }}
+            value={desc} onChange={e => setDesc(e.target.value)} rows={3} />
         </div>
       ) : (
         <button className="btn-ghost" style={{ fontSize: 11, padding: '2px 6px', color: 'var(--text-muted)', alignSelf: 'flex-start' }}
@@ -220,7 +220,7 @@ function JiraEditRow({
         </button>
       )}
 
-      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', position: 'sticky', bottom: 0, background: 'var(--bg-card)', paddingTop: 6, paddingBottom: 2, zIndex: 1 }}>
         <button className="btn-ghost" style={{ fontSize: 12, padding: '5px 12px', gap: 5 }} onClick={onCancel}>
           <XIcon /> Cancel
         </button>
