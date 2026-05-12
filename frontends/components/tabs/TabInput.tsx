@@ -200,12 +200,12 @@ function JiraEditRow({
         </button>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 8 }}>
-        <div>
-          <label className="label">Title</label>
-          <input className="input" style={{ fontSize: 12.5, padding: '7px 10px' }}
-            value={title} onChange={e => setTitle(e.target.value)} autoFocus />
-        </div>
+      <div>
+        <label className="label">Title</label>
+        <input className="input" style={{ fontSize: 12.5, padding: '7px 10px' }}
+          value={title} onChange={e => setTitle(e.target.value)} autoFocus />
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
         <div>
           <label className="label">ID</label>
           <input className="input" style={{ fontSize: 12.5, padding: '7px 10px' }}
@@ -713,19 +713,19 @@ export default function TabInput() {
                 )}
 
                 {/* Buttons ABOVE preview — always visible */}
-                <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
                   {!csvParsed ? (
-                    <button className="btn-secondary" style={{ flex: 1, justifyContent: 'center' }}
+                    <button className="btn-secondary" style={{ flex: 1, minWidth: 120, justifyContent: 'center' }}
                       onClick={parseCSV} disabled={!csvText.trim()}>
                       Preview import
                     </button>
                   ) : (
                     <>
-                      <button className="btn-ghost" style={{ fontSize: 12 }}
+                      <button className="btn-ghost" style={{ fontSize: 12, whiteSpace: 'nowrap' }}
                         onClick={() => { setCsvParsed(false); setCsvPreview([]); setCsvFileName(''); setCsvText(''); }}>
                         Re-parse
                       </button>
-                      <button className="btn-primary" style={{ flex: 1, justifyContent: 'center', gap: 6 }}
+                      <button className="btn-primary" style={{ flex: 1, minWidth: 140, justifyContent: 'center', gap: 6, whiteSpace: 'nowrap' }}
                         onClick={importCSV} disabled={csvPreview.length === 0}>
                         <ImportIcon /> Import {csvPreview.length} ticket{csvPreview.length !== 1 ? 's' : ''}
                       </button>
