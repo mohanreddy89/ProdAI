@@ -63,31 +63,44 @@ const InfoIcon = () => (
 );
 
 /* ─────────────────────────────────────────────────────────
-   Proper RFC-4180 CSV row parser (handles quoted fields)
+   Full RFC-4180 CSV parser — handles multiline quoted fields.
+   Jira's Description column spans multiple lines inside quotes;
+   splitting by \n first would break those rows entirely.
 ───────────────────────────────────────────────────────── */
-function parseCSVRow(row: string): string[] {
-  const fields: string[] = [];
+function parseAllCSVRows(raw: string): string[][] {
+  const rows: string[][] = [];
+  let fields: string[] = [];
   let current = '';
   let inQuotes = false;
-  for (let i = 0; i < row.length; i++) {
-    const ch = row[i];
+
+  for (let i = 0; i < raw.length; i++) {
+    const ch   = raw[i];
+    const next = raw[i + 1];
     if (ch === '"') {
-      if (inQuotes && row[i + 1] === '"') { current += '"'; i++; }
+      if (inQuotes && next === '"') { current += '"'; i++; }
       else { inQuotes = !inQuotes; }
     } else if (ch === ',' && !inQuotes) {
-      fields.push(current.trim()); current = '';
+      fields.push(current); current = '';
+    } else if ((ch === '\r' || ch === '\n') && !inQuotes) {
+      if (ch === '\r' && next === '\n') i++;
+      fields.push(current); current = '';
+      if (fields.some(f => f.trim())) rows.push(fields);
+      fields = [];
     } else {
       current += ch;
     }
   }
-  fields.push(current.trim());
-  return fields;
+  if (current || fields.length) {
+    fields.push(current);
+    if (fields.some(f => f.trim())) rows.push(fields);
+  }
+  return rows;
 }
 
 /* ─────────────────────────────────────────────────────────
    Jira CSV parser
-   — Jira export CSV (header row with Summary / Issue key / Priority)
-     → extracts only those three columns
+   — Jira export CSV (header row with Summary / Issue key / Priority / Description)
+     → extracts only those four columns, in order: Issue key, Summary, Description, Priority
    — Fallback pipe/comma format (one ticket per line):
        Title only          →  "Fix login bug"
        Title | Priority    →  "Fix login bug | High"
@@ -95,54 +108,51 @@ function parseCSVRow(row: string): string[] {
        ID | Title | Desc | Pri  →  "PM-101 | Fix login bug | Some description | Medium"
 ───────────────────────────────────────────────────────── */
 function parseJiraCSV(raw: string, nextIndex: number): JiraTicket[] {
-  const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-  if (lines.length === 0) return [];
-
-  const tickets: JiraTicket[] = [];
   const validPriorities = new Set(['critical', 'high', 'medium', 'low']);
   const normPri = (s: string): typeof PRIORITIES[number] | null => {
-    const lower = s.toLowerCase();
+    const lower = s.toLowerCase().trim();
     if (validPriorities.has(lower)) return (lower.charAt(0).toUpperCase() + lower.slice(1)) as typeof PRIORITIES[number];
     return null;
   };
 
-  // Detect real Jira CSV export by checking header row for known column names
-  const headerCols = parseCSVRow(lines[0]).map(h => h.toLowerCase().replace(/[^a-z ]/g, '').trim());
-  const summaryIdx  = headerCols.findIndex(h => h === 'summary');
-  const issueKeyIdx = headerCols.findIndex(h => h === 'issue key');
+  const allRows = parseAllCSVRows(raw);
+  if (allRows.length === 0) return [];
+
+  // Detect Jira CSV export by checking header row
+  const headerCols = allRows[0].map(h => h.toLowerCase().replace(/[^a-z ]/g, '').trim());
+  const summaryIdx     = headerCols.findIndex(h => h === 'summary');
+  const issueKeyIdx    = headerCols.findIndex(h => h === 'issue key');
 
   if (summaryIdx !== -1 && issueKeyIdx !== -1) {
     const priorityIdx    = headerCols.findIndex(h => h === 'priority');
     const descriptionIdx = headerCols.findIndex(h => h === 'description');
     let autoIdx = nextIndex;
-    for (let i = 1; i < lines.length; i++) {
-      const cols       = parseCSVRow(lines[i]);
-      const summary    = cols[summaryIdx]     || '';
-      const issueKey   = cols[issueKeyIdx]    || `PM-${autoIdx++}`;
-      const rawPri     = priorityIdx    !== -1 ? cols[priorityIdx]    || '' : '';
-      const description = descriptionIdx !== -1 ? cols[descriptionIdx] || '' : '';
-      const priority   = normPri(rawPri) ?? 'Medium';
+    const tickets: JiraTicket[] = [];
+    for (let i = 1; i < allRows.length; i++) {
+      const cols        = allRows[i];
+      const issueKey    = (cols[issueKeyIdx]    || `PM-${autoIdx++}`).trim();
+      const summary     = (cols[summaryIdx]     || '').trim();
+      const description = descriptionIdx !== -1 ? (cols[descriptionIdx] || '').trim() : '';
+      const rawPri      = priorityIdx    !== -1 ? (cols[priorityIdx]    || '').trim() : '';
+      const priority    = normPri(rawPri) ?? 'Medium';
       if (summary) tickets.push({ id: issueKey, title: summary, description, priority, votes: 0 });
     }
     return tickets;
   }
 
-  // Fallback: pipe- or comma-separated one-ticket-per-line format
+  // Fallback: pipe- or comma-separated one-ticket-per-line
+  const tickets: JiraTicket[] = [];
+  const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   lines.forEach((line, i) => {
     const sep   = line.includes('|') ? '|' : ',';
     const parts = line.split(sep).map(p => p.trim());
-
-    let id          = `PM-${nextIndex + i + 1}`;
-    let title       = '';
-    let description = '';
+    let id = `PM-${nextIndex + i + 1}`, title = '', description = '';
     let priority: typeof PRIORITIES[number] = 'Medium';
-
     if (parts.length === 1) {
       title = parts[0];
     } else if (parts.length === 2) {
       const p1 = normPri(parts[1]);
-      if (p1) { title = parts[0]; priority = p1; }
-      else    { id = parts[0]; title = parts[1]; }
+      if (p1) { title = parts[0]; priority = p1; } else { id = parts[0]; title = parts[1]; }
     } else if (parts.length === 3) {
       const p2 = normPri(parts[2]);
       id = parts[0]; title = parts[1];
@@ -152,10 +162,8 @@ function parseJiraCSV(raw: string, nextIndex: number): JiraTicket[] {
       const p3 = normPri(parts[3]);
       if (p3) priority = p3;
     }
-
     if (title) tickets.push({ id, title, description, priority, votes: 0 });
   });
-
   return tickets;
 }
 
@@ -684,17 +692,29 @@ export default function TabInput() {
                     <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 6, fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase' }}>
                       Preview — {csvPreview.length} ticket{csvPreview.length !== 1 ? 's' : ''} detected
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 180, overflowY: 'auto' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, maxHeight: 280, overflowY: 'auto' }}>
                       {csvPreview.map((t, i) => (
-                        <div key={i} style={{
-                          display: 'flex', gap: 8, alignItems: 'center',
-                          background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)',
-                          borderRadius: 6, padding: '6px 10px', fontSize: 12,
-                        }}>
-                          <div className={`priority-dot ${PRIORITY_DOT[t.priority]}`} />
-                          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10.5, color: 'var(--amber)', flexShrink: 0 }}>{t.id}</span>
-                          <span style={{ color: 'var(--text-secondary)', flex: 1 }}>{t.title}</span>
-                          <span className={PRIORITY_BADGE[t.priority]}>{t.priority}</span>
+                        <div key={i} className="list-item" style={{ alignItems: 'flex-start' }}>
+                          <div className={`priority-dot ${PRIORITY_DOT[t.priority]}`} style={{ marginTop: 4, flexShrink: 0 }} />
+                          <span style={{
+                            fontFamily: 'var(--font-mono)', fontSize: 10.5, fontWeight: 600,
+                            background: 'var(--amber-dim)', color: 'var(--amber)',
+                            border: '1px solid rgba(245,158,11,0.2)',
+                            padding: '1px 7px', borderRadius: 5, flexShrink: 0, whiteSpace: 'nowrap', marginTop: 1,
+                          }}>
+                            {t.id}
+                          </span>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {t.title}
+                            </div>
+                            {t.description && (
+                              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {t.description}
+                              </div>
+                            )}
+                            <span className={PRIORITY_BADGE[t.priority]} style={{ marginTop: 4, display: 'inline-block' }}>{t.priority}</span>
+                          </div>
                         </div>
                       ))}
                     </div>
