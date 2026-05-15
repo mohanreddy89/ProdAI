@@ -737,41 +737,83 @@ export default function TabPRD() {
           )}
 
           {/* Success Metrics */}
-          {prd.success_metrics?.length > 0 && (
-            <Section title="Success Metrics & KPIs" icon={<Icons.BarChart />} count={prd.success_metrics.length}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {prd.success_metrics.map((m, i) => (
-                  <div key={i} style={{
-                    padding: '12px 14px', background: 'var(--bg-raised)',
-                    borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)',
-                  }}>
-                    <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 12, alignItems: 'center', marginBottom: m.measurement_method ? 8 : 0 }}>
-                      <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)' }}>{m.metric}</span>
-                      <div>
-                        <div style={{ fontSize: 10, color: 'var(--text-muted)', marginBottom: 2 }}>BASELINE</div>
-                        <div style={{ fontSize: 13, color: m.baseline === 'N/A' ? 'var(--text-muted)' : 'var(--text-secondary)', fontStyle: m.baseline === 'N/A' ? 'italic' : 'normal' }}>{m.baseline}</div>
+          {prd.success_metrics?.length > 0 && (() => {
+            const userDefined = prd.success_metrics.filter((m: any) => m.source === 'user_defined' || !m.source);
+            const inferred    = prd.success_metrics.filter((m: any) => m.source === 'inferred');
+            const renderMetric = (m: any, i: number) => (
+              <div key={i} style={{
+                padding: '12px 14px', background: 'var(--bg-raised)',
+                borderRadius: 'var(--radius-md)',
+                border: `1px solid ${m.source === 'inferred' ? 'rgba(99,102,241,0.25)' : 'var(--border-subtle)'}`,
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                  <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)', flex: 1 }}>{m.metric}</span>
+                  {m.source === 'user_defined' ? (
+                    <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.05em', background: 'var(--cyan-dim, rgba(6,182,212,0.12))', color: 'var(--cyan)', border: '1px solid rgba(6,182,212,0.25)', padding: '2px 7px', borderRadius: 100, whiteSpace: 'nowrap' }}>
+                      YOU DEFINED
+                    </span>
+                  ) : (
+                    <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.05em', background: 'var(--accent-dim)', color: 'var(--accent-bright)', border: '1px solid rgba(99,102,241,0.25)', padding: '2px 7px', borderRadius: 100, whiteSpace: 'nowrap' }}>
+                      AI INFERRED
+                    </span>
+                  )}
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, alignItems: 'center', marginBottom: (m.measurement_method || m.measurement || m.rationale) ? 8 : 0 }}>
+                  <div>
+                    <div style={{ fontSize: 10, color: 'var(--text-muted)', marginBottom: 2 }}>BASELINE</div>
+                    <div style={{ fontSize: 13, color: m.baseline === 'N/A' ? 'var(--text-muted)' : 'var(--text-secondary)', fontStyle: m.baseline === 'N/A' ? 'italic' : 'normal' }}>{m.baseline}</div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 10, color: 'var(--text-muted)', marginBottom: 2 }}>TARGET</div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--green)' }}>{m.target}</div>
+                  </div>
+                </div>
+                {(m.measurement_method || m.measurement) && (
+                  <div style={{ fontSize: 11.5, color: 'var(--accent)', background: 'var(--accent-dim)', borderRadius: 6, padding: '5px 9px', display: 'flex', gap: 6, alignItems: 'flex-start', marginBottom: m.rationale ? 6 : 0 }}>
+                    <span style={{ fontWeight: 700, flexShrink: 0 }}>Measurement:</span>
+                    <span style={{ lineHeight: 1.5 }}>{m.measurement_method || m.measurement}</span>
+                  </div>
+                )}
+                {m.rationale && (
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)', background: 'var(--bg-elevated)', borderRadius: 6, padding: '5px 9px', display: 'flex', gap: 6, alignItems: 'flex-start', fontStyle: 'italic' }}>
+                    <span style={{ fontWeight: 700, flexShrink: 0, fontStyle: 'normal', color: 'var(--accent-bright)' }}>Why:</span>
+                    <span style={{ lineHeight: 1.5 }}>{m.rationale}</span>
+                  </div>
+                )}
+              </div>
+            );
+            return (
+              <Section title="Success Metrics & KPIs" icon={<Icons.BarChart />} count={prd.success_metrics.length}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  {userDefined.length > 0 && (
+                    <div>
+                      <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.07em', color: 'var(--cyan)', marginBottom: 6, textTransform: 'uppercase' }}>
+                        Your KPIs — preserved as defined
                       </div>
-                      <div>
-                        <div style={{ fontSize: 10, color: 'var(--text-muted)', marginBottom: 2 }}>TARGET</div>
-                        <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--green)' }}>{m.target}</div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        {userDefined.map(renderMetric)}
                       </div>
                     </div>
-                    {m.measurement_method && (
-                      <div style={{ fontSize: 11.5, color: 'var(--accent)', background: 'var(--accent-dim)', borderRadius: 6, padding: '5px 9px', display: 'flex', gap: 6, alignItems: 'flex-start' }}>
-                        <span style={{ fontWeight: 700, flexShrink: 0 }}>t=0 capture:</span>
-                        <span style={{ lineHeight: 1.5 }}>{m.measurement_method}</span>
+                  )}
+                  {inferred.length > 0 && (
+                    <div>
+                      <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.07em', color: 'var(--accent-bright)', marginBottom: 6, textTransform: 'uppercase' }}>
+                        AI-inferred KPIs — recommended based on feature context
                       </div>
-                    )}
-                    {!m.measurement_method && m.baseline === 'N/A' && (
-                      <div style={{ fontSize: 11, color: 'var(--amber)', fontStyle: 'italic', marginTop: 4 }}>
-                        ⚠ Baseline not available — measurement method required before launch to capture t=0 reading
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        {inferred.map(renderMetric)}
                       </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </Section>
-          )}
+                    </div>
+                  )}
+                  {userDefined.length === 0 && inferred.length === 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {prd.success_metrics.map(renderMetric)}
+                    </div>
+                  )}
+                </div>
+              </Section>
+            );
+          })()}
 
           {/* Timeline */}
           {prd.timeline?.length > 0 && (

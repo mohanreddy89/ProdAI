@@ -370,6 +370,12 @@ Rules:
 - Keep descriptions concise (1-2 sentences each).
 - Include 2-3 items per array field.
 
+KPI Rules (important):
+- Scan the requirement text for any metrics or KPIs the user explicitly mentioned. Preserve every one of them exactly, tagged source="user_defined".
+- Then infer 3-5 ADDITIONAL metrics the user did NOT mention, covering the categories they missed from: adoption, engagement, retention, operational performance, business/revenue impact. Tag these source="inferred" and include a one-sentence rationale explaining why this metric matters for this specific feature.
+- Never duplicate a user_defined metric as an inferred one.
+- Total success_metrics should be 4-8 entries combining both sources.
+
 Respond with ONLY this JSON:
 {
   "title": "Feature name",
@@ -397,7 +403,8 @@ Respond with ONLY this JSON:
     {"scenario": "Edge case description", "expected_behaviour": "System response", "priority": "Must Have"}
   ],
   "success_metrics": [
-    {"metric": "Metric name", "baseline": "N/A", "target": "Goal value", "measurement": "How to measure"}
+    {"metric": "User-provided metric name", "baseline": "current value or N/A", "target": "Goal value", "measurement": "How to measure", "source": "user_defined"},
+    {"metric": "Inferred metric name", "baseline": "N/A", "target": "Goal value", "measurement": "How to measure", "source": "inferred", "rationale": "One sentence explaining why this metric matters for this feature"}
   ],
   "timeline": [
     {"phase": "Phase 1: Foundation", "duration": "4 weeks", "deliverables": ["Deliverable"]}
