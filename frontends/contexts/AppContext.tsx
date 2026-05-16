@@ -10,6 +10,8 @@ import type { PipelineOutput } from '@/lib/pipeline';
 import type { RevenueOutput } from '@/lib/revenueEngine';
 import type { OutcomeResult } from '@/lib/outcomeEngine';
 
+const SESSION_KEY = 'prodai_session';
+
 interface AppState {
   user: User | null;
   token: string | null;
@@ -31,13 +33,21 @@ interface AppState {
   pipelineData: PipelineOutput | null;
   revenueEstimates: Record<string, RevenueOutput>;
   calculatedOutcomes: OutcomeResult[];
-  jiraConnected: boolean | null;  // null = not yet checked
+  jiraConnected: boolean | null;
   jiraBaseUrl: string | null;
   jiraProjectKey: string | null;
 }
 
+// Fields written to / restored from localStorage on every change
+type PersistedSession = Pick<AppState,
+  | 'feedbackItems' | 'jiraTickets' | 'analysisResult' | 'recommendations'
+  | 'roadmap' | 'chatHistory' | 'currentAnalysisName' | 'activeTab'
+  | 'prd' | 'devTickets' | 'outcomeTracking'
+>;
+
 type Action =
   | { type: 'LOGIN'; user: User; token: string }
+  | { type: 'RESTORE_SESSION'; session: Partial<PersistedSession> }
   | { type: 'SET_WORKSPACE'; workspaceId: string }
   | { type: 'SET_JIRA_STATUS'; connected: boolean; baseUrl?: string; projectKey?: string }
   | { type: 'LOGOUT' }
@@ -76,6 +86,8 @@ function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
     case 'LOGIN':
       return { ...state, user: action.user, token: action.token };
+    case 'RESTORE_SESSION':
+      return { ...state, ...action.session };
     case 'SET_WORKSPACE':
       return { ...state, workspaceId: action.workspaceId };
     case 'SET_JIRA_STATUS':
@@ -161,7 +173,7 @@ const initialState: AppState = {
   handoffPrompt: null,
   chatHistory: [],
   currentAnalysisName: '',
-  activeTab: 0, // 0 = Home
+  activeTab: 0,
   prd: null,
   devTickets: [],
   outcomeTracking: [],
@@ -181,8 +193,9 @@ const AppContext = createContext<{
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, initialState);
 
-  // Load auth from localStorage after hydration to avoid server/client mismatch
+  // On mount: restore auth + work-in-progress session from localStorage
   useEffect(() => {
+    // Auth
     const token = localStorage.getItem('cpm_token');
     const userStr = localStorage.getItem('cpm_user');
     if (token && userStr) {
@@ -193,7 +206,61 @@ export function AppProvider({ children }: { children: ReactNode }) {
         localStorage.removeItem('cpm_user');
       }
     }
+
+    // Work-in-progress session
+    try {
+      const raw = localStorage.getItem(SESSION_KEY);
+      if (raw) {
+        const session: Partial<PersistedSession> = JSON.parse(raw);
+        if (Object.keys(session).length > 0) {
+          dispatch({ type: 'RESTORE_SESSION', session });
+        }
+      }
+    } catch {
+      localStorage.removeItem(SESSION_KEY);
+    }
   }, []);
+
+  // Persist work-in-progress session on every relevant state change.
+  // Clear it on logout (user becomes null).
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!state.user) {
+      localStorage.removeItem(SESSION_KEY);
+      return;
+    }
+    try {
+      const session: PersistedSession = {
+        feedbackItems:       state.feedbackItems,
+        jiraTickets:         state.jiraTickets,
+        analysisResult:      state.analysisResult,
+        recommendations:     state.recommendations,
+        roadmap:             state.roadmap,
+        chatHistory:         state.chatHistory,
+        currentAnalysisName: state.currentAnalysisName,
+        activeTab:           state.activeTab,
+        prd:                 state.prd,
+        devTickets:          state.devTickets,
+        outcomeTracking:     state.outcomeTracking,
+      };
+      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    } catch {
+      // localStorage quota exceeded — silently ignore
+    }
+  }, [
+    state.user,
+    state.feedbackItems,
+    state.jiraTickets,
+    state.analysisResult,
+    state.recommendations,
+    state.roadmap,
+    state.chatHistory,
+    state.currentAnalysisName,
+    state.activeTab,
+    state.prd,
+    state.devTickets,
+    state.outcomeTracking,
+  ]);
 
   return <AppContext.Provider value={{ state, dispatch }}>{children}</AppContext.Provider>;
 }
