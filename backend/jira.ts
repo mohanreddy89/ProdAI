@@ -146,11 +146,28 @@ async function resolveIssueType(cloudId: string, projectKey: string, token: stri
   }
 }
 
+// ── Plan helpers ─────────────────────────────────────────────────────────────
+
+async function getUserPlan(userId: string): Promise<string> {
+  const { data } = await supabase.from('users').select('plan').eq('id', userId).single();
+  return data?.plan ?? 'free';
+}
+
+function requirePro(plan: string, res: Response): boolean {
+  if (plan !== 'pro') {
+    res.status(402).json({ error: 'Pro plan required', upgrade: true });
+    return true;
+  }
+  return false;
+}
+
 // ── Routes ────────────────────────────────────────────────────────────────────
 
 // POST /api/jira/oauth/start
 // Returns Atlassian auth URL so frontend can redirect — JWT required
-router.post('/oauth/start', authenticateToken, (req: AuthRequest, res: Response) => {
+router.post('/oauth/start', authenticateToken, async (req: AuthRequest, res: Response) => {
+  const plan = await getUserPlan(req.userId!);
+  if (requirePro(plan, res)) return;
   if (!CLIENT_ID() || !REDIRECT_URI()) {
     return res.status(503).json({ error: 'Jira OAuth not configured. Set ATLASSIAN_CLIENT_ID and ATLASSIAN_REDIRECT_URI in backend .env.local' });
   }
@@ -290,6 +307,8 @@ router.put('/settings', authenticateToken, async (req: AuthRequest, res: Respons
 
 // POST /api/jira/create
 router.post('/create', authenticateToken, async (req: AuthRequest, res: Response) => {
+  const plan = await getUserPlan(req.userId!);
+  if (requirePro(plan, res)) return;
   const { title, description, priority, acceptanceCriteria, projectKey, ticketType } = req.body;
   if (!title) return res.status(400).json({ error: 'title is required' });
 

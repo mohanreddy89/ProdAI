@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import type { OutcomeTracking, OutcomeMetric } from '@/lib/types';
+import PlanGate from '@/components/PlanGate';
 
 const STATUS_CONFIG: Record<OutcomeTracking['status'], { label: string; color: string; bg: string }> = {
   deployed:   { label: 'Deployed',   color: 'var(--amber)', bg: 'var(--amber-dim)' },
@@ -76,6 +77,7 @@ export default function TabOutcome() {
   const deployed = outcomes.filter(o => o.status === 'deployed').length;
 
   return (
+    <PlanGate feature="Outcome Tracking">
     <div className="animate-fade-up">
       <div className="page-header">
         <h1>Outcome Tracking</h1>
@@ -317,5 +319,6 @@ export default function TabOutcome() {
         </div>
       )}
     </div>
+    </PlanGate>
   );
 }

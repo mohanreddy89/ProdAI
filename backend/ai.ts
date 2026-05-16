@@ -2,8 +2,35 @@ import { Router, Response } from 'express';
 import https from 'https';
 import crypto from 'crypto';
 import { authenticateToken, AuthRequest } from './middleware';
+import { supabase } from './supabase';
 
 const router = Router();
+
+// ── Plan helper ──
+async function getUserPlan(userId: string): Promise<string> {
+  const { data } = await supabase.from('users').select('plan').eq('id', userId).single();
+  return data?.plan ?? 'free';
+}
+
+// ── Free plan daily AI limit: 5 queries per day ──
+const FREE_DAILY_AI_LIMIT = 5;
+const freeDailyMap = new Map<string, { count: number; resetAt: number }>();
+
+function checkFreeDailyLimit(userId: string): { allowed: boolean; remaining: number } {
+  const now = Date.now();
+  const midnight = new Date(); midnight.setHours(24, 0, 0, 0);
+  const resetAt = midnight.getTime();
+  const entry = freeDailyMap.get(userId);
+  if (!entry || now >= entry.resetAt) {
+    freeDailyMap.set(userId, { count: 1, resetAt });
+    return { allowed: true, remaining: FREE_DAILY_AI_LIMIT - 1 };
+  }
+  if (entry.count >= FREE_DAILY_AI_LIMIT) {
+    return { allowed: false, remaining: 0 };
+  }
+  entry.count += 1;
+  return { allowed: true, remaining: FREE_DAILY_AI_LIMIT - entry.count };
+}
 
 // ── In-memory rate limiter: 20 AI requests per user per hour ──
 const AI_LIMIT = 20;
@@ -131,6 +158,20 @@ router.post('/chat', authenticateToken, async (req: AuthRequest, res: Response) 
     const CEREBRAS_API_KEY = process.env.CEREBRAS_API_KEY;
     if (!CEREBRAS_API_KEY) {
       return res.status(500).json({ error: 'CEREBRAS_API_KEY not configured on server' });
+    }
+
+    // Plan-aware daily limit for free users
+    const plan = await getUserPlan(req.userId!);
+    if (plan !== 'pro') {
+      const { allowed: dailyAllowed, remaining: dailyRemaining } = checkFreeDailyLimit(req.userId!);
+      res.setHeader('X-Free-Daily-Limit', FREE_DAILY_AI_LIMIT);
+      res.setHeader('X-Free-Daily-Remaining', dailyRemaining);
+      if (!dailyAllowed) {
+        return res.status(429).json({
+          error: `Free plan allows ${FREE_DAILY_AI_LIMIT} AI queries per day. Upgrade to Pro for unlimited access.`,
+          upgrade: true,
+        });
+      }
     }
 
     // Rate limit check

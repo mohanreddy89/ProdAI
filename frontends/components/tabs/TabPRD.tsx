@@ -5,6 +5,7 @@ import { useApp } from '@/contexts/AppContext';
 import { aiApi } from '@/lib/api';
 import { buildPRDPrompt, prdToMarkdown, extractJson } from '@/lib/prompts';
 import type { PRDDocument, PRDUserStory, PRDFunctionalReq, PRDAcceptanceCriterion, PRDEdgeCase } from '@/lib/types';
+import PlanGate from '@/components/PlanGate';
 
 /* ── Icons ── */
 const Icons = {
@@ -796,6 +797,7 @@ export default function TabPRD() {
                     </div>
                   )}
                   {inferred.length > 0 && (
+                    <PlanGate feature="AI-Inferred KPIs">
                     <div>
                       <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.07em', color: 'var(--accent-bright)', marginBottom: 6, textTransform: 'uppercase' }}>
                         AI-inferred KPIs — recommended based on feature context
@@ -804,6 +806,7 @@ export default function TabPRD() {
                         {inferred.map(renderMetric)}
                       </div>
                     </div>
+                    </PlanGate>
                   )}
                   {userDefined.length === 0 && inferred.length === 0 && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

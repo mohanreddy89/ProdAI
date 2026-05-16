@@ -5,6 +5,7 @@ import { useApp } from '@/contexts/AppContext';
 import { aiApi } from '@/lib/api';
 import { buildRoadmapPrompt, extractJson } from '@/lib/prompts';
 import type { RoadmapItem, RoadmapDependency } from '@/lib/types';
+import PlanGate from '@/components/PlanGate';
 
 function downloadFile(content: string, filename: string, type: string) {
   const blob = new Blob([content], { type });
@@ -419,6 +420,7 @@ export default function TabRoadmap() {
           })}
 
           {/* Export */}
+          <PlanGate feature="Roadmap Export">
           <div className="card" style={{ marginTop: 4 }}>
             <div className="section-title">Export Roadmap</div>
             <div style={{ display: 'flex', gap: 10 }}>
@@ -427,6 +429,7 @@ export default function TabRoadmap() {
               <button className="btn-secondary" style={{ fontSize: 12 }} onClick={exportMarkdown}>Markdown</button>
             </div>
           </div>
+          </PlanGate>
         </div>
       )}
     </div>

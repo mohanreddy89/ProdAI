@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { shareApi, analysesApi } from '@/lib/api';
+import PlanGate from '@/components/PlanGate';
 
 function getShareUrl(token: string): string {
   if (typeof window === 'undefined') return `/share/${token}`;
@@ -75,6 +76,7 @@ export default function TabShare() {
   }
 
   return (
+    <PlanGate feature="Share Links">
     <div className="animate-fade-up">
       <div className="page-header">
         <h1>Share Links</h1>
@@ -171,5 +173,6 @@ export default function TabShare() {
         </div>
       )}
     </div>
+    </PlanGate>
   );
 }

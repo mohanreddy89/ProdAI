@@ -2,6 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import { useApp } from '@/contexts/AppContext';
+import { usePlan } from '@/hooks/usePlan';
+import UpgradeModal from '@/components/UpgradeModal';
 import { analysesApi, shareApi } from '@/lib/api';
 
 const typeStyle: Record<string, { bg: string; color: string }> = {
@@ -12,9 +14,11 @@ const typeStyle: Record<string, { bg: string; color: string }> = {
 
 export default function TabSaved() {
   const { state, dispatch } = useApp();
+  const { isPro } = usePlan();
   const [analyses, setAnalyses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [showUpgrade, setShowUpgrade] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [sharing, setSharing] = useState<string | null>(null);
   const [sharedLinks, setSharedLinks] = useState<Record<string, string>>({});
@@ -39,6 +43,7 @@ export default function TabSaved() {
 
   async function saveAnalysis() {
     if (!state.analysisResult) return;
+    if (!isPro && analyses.length >= 1) { setShowUpgrade(true); return; }
     setSaving(true); setError(''); setSuccess('');
     try {
       await analysesApi.save({
@@ -53,7 +58,11 @@ export default function TabSaved() {
       setSuccess(`Saved: "${saveName}"`);
       fetchAnalyses();
     } catch (e: any) {
-      setError(e.message);
+      if (e.message?.toLowerCase().includes('limit') || e.message?.toLowerCase().includes('upgrade')) {
+        setShowUpgrade(true);
+      } else {
+        setError(e.message);
+      }
     } finally {
       setSaving(false);
     }
@@ -114,6 +123,8 @@ export default function TabSaved() {
 
   return (
     <div className="animate-fade-up">
+      {showUpgrade && <UpgradeModal feature="Unlimited Saved Analyses" onClose={() => setShowUpgrade(false)} />}
+
       <div className="page-header">
         <h1>Saved Analyses</h1>
         <p>Save and reload your work at any time.</p>
@@ -123,6 +134,21 @@ export default function TabSaved() {
       {state.analysisResult && (
         <div className="card" style={{ marginBottom: 24 }}>
           <div className="section-title">Save Current Analysis</div>
+          {!isPro && analyses.length >= 1 && (
+            <div style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap',
+              padding: '10px 14px', marginBottom: 12,
+              background: 'rgba(255,71,87,0.06)', border: '1px solid rgba(255,71,87,0.25)', borderRadius: 8,
+            }}>
+              <span style={{ fontSize: 13, color: 'var(--red)', fontWeight: 600 }}>
+                🔒 Free plan allows 1 saved analysis — upgrade to save more
+              </span>
+              <button className="btn-primary" style={{ fontSize: 12, padding: '6px 14px', whiteSpace: 'nowrap' }}
+                onClick={() => setShowUpgrade(true)}>
+                Upgrade to Pro →
+              </button>
+            </div>
+          )}
           {error && (
             <div style={{
               background: 'var(--red-dim)', border: '1px solid rgba(255,71,87,0.3)', color: 'var(--red)',

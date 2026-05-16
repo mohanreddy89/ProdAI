@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { aiApi } from '@/lib/api';
+import PlanGate from '@/components/PlanGate';
 import { feedbackContextStr, buildHandoffPrompt, extractJson } from '@/lib/prompts';
 import type { HandoffTask, HandoffDeploymentNotes, HandoffRollbackStrategy } from '@/lib/types';
 
@@ -110,6 +111,7 @@ export default function TabHandoff() {
   const handoff = state.handoffPrompt;
 
   return (
+    <PlanGate feature="Handoff Documents">
     <div className="animate-fade-up">
       <div className="page-header">
         <h1>Coding Agent Handoff</h1>
@@ -434,5 +436,6 @@ export default function TabHandoff() {
         </div>
       )}
     </div>
+    </PlanGate>
   );
 }

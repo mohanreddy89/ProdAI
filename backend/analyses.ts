@@ -3,12 +3,17 @@ import { supabase } from './supabase';
 import { AuthRequest, authenticateToken } from './middleware';
 import { log } from './logger';
 
-const FREE_LIMIT = 3;
-async function getMonthlyUsage(userId: string): Promise<number> {
-  const start = new Date(); start.setDate(1); start.setHours(0,0,0,0);
+const FREE_SAVE_LIMIT = 1;
+
+async function getUserPlan(userId: string): Promise<string> {
+  const { data } = await supabase.from('users').select('plan').eq('id', userId).single();
+  return data?.plan ?? 'free';
+}
+
+async function getTotalSaves(userId: string): Promise<number> {
   const { count } = await supabase
     .from('analyses').select('*', { count: 'exact', head: true })
-    .eq('user_id', userId).gte('created_at', start.toISOString());
+    .eq('user_id', userId);
   return count ?? 0;
 }
 
@@ -55,14 +60,18 @@ router.post('/', authenticateToken, async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: 'Missing required fields: name, feedback, analysisType, result' });
     }
 
-    const used = await getMonthlyUsage(req.userId!);
-    if (used >= FREE_LIMIT) {
-      return res.status(402).json({
-        error: 'Free limit reached',
-        message: `You've used ${used}/${FREE_LIMIT} analyses this month. Upgrade coming soon — reply to your welcome email to get early access.`,
-        used,
-        limit: FREE_LIMIT,
-      });
+    const plan = await getUserPlan(req.userId!);
+    if (plan !== 'pro') {
+      const used = await getTotalSaves(req.userId!);
+      if (used >= FREE_SAVE_LIMIT) {
+        return res.status(402).json({
+          error: 'Free plan limit reached',
+          message: `Free plan allows ${FREE_SAVE_LIMIT} saved analysis. Upgrade to Pro for unlimited saves.`,
+          used,
+          limit: FREE_SAVE_LIMIT,
+          upgrade: true,
+        });
+      }
     }
 
     const { data: analysis, error } = await supabase

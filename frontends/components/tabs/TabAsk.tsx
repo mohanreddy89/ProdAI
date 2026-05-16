@@ -2,8 +2,23 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { useApp } from '@/contexts/AppContext';
+import { usePlan } from '@/hooks/usePlan';
+import UpgradeModal from '@/components/UpgradeModal';
 import { aiApi } from '@/lib/api';
 import { feedbackContextStr, buildAskSystemPrompt } from '@/lib/prompts';
+
+const FREE_DAILY_LIMIT = 5;
+
+function getTodayKey() {
+  return `prodai_ai_count_${new Date().toDateString()}`;
+}
+function getDailyCount(): number {
+  return parseInt(localStorage.getItem(getTodayKey()) || '0', 10);
+}
+function incrementDailyCount() {
+  const key = getTodayKey();
+  localStorage.setItem(key, String(getDailyCount() + 1));
+}
 
 const QUICK_QUESTIONS = [
   'What should we build next?',
@@ -14,11 +29,19 @@ const QUICK_QUESTIONS = [
 
 export default function TabAsk() {
   const { state, dispatch } = useApp();
+  const { isPro } = usePlan();
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showUpgrade, setShowUpgrade] = useState(false);
+  const [dailyCount, setDailyCount] = useState(0);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   const hasData = state.feedbackItems.length > 0 || state.jiraTickets.length > 0;
+  const limitReached = !isPro && dailyCount >= FREE_DAILY_LIMIT;
+
+  useEffect(() => {
+    setDailyCount(getDailyCount());
+  }, []);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -26,6 +49,8 @@ export default function TabAsk() {
 
   async function sendMessage(question: string) {
     if (!question.trim() || loading) return;
+    if (limitReached) { setShowUpgrade(true); return; }
+
     setInput('');
     dispatch({ type: 'ADD_CHAT', message: { role: 'user', content: question } });
 
@@ -42,8 +67,14 @@ export default function TabAsk() {
     try {
       const { content } = await aiApi.chat(messages, 0.3);
       dispatch({ type: 'ADD_CHAT', message: { role: 'ai', content } });
+      if (!isPro) { incrementDailyCount(); setDailyCount(getDailyCount()); }
     } catch (e: any) {
-      dispatch({ type: 'ADD_CHAT', message: { role: 'ai', content: `Error: ${e.message}` } });
+      const msg = e.message || '';
+      if (!isPro && (msg.toLowerCase().includes('limit') || msg.toLowerCase().includes('upgrade'))) {
+        setShowUpgrade(true);
+      } else {
+        dispatch({ type: 'ADD_CHAT', message: { role: 'ai', content: `Error: ${msg}` } });
+      }
     } finally {
       setLoading(false);
     }
@@ -59,10 +90,31 @@ export default function TabAsk() {
 
   return (
     <div className="animate-fade-up" style={{ display: 'flex', flexDirection: 'column' }}>
+      {showUpgrade && <UpgradeModal feature="Unlimited Ask AI" onClose={() => setShowUpgrade(false)} />}
       <div className="page-header">
         <h1>Ask Your Data</h1>
         <p>Every answer is grounded in your customer feedback — no hallucinations.</p>
       </div>
+
+      {!isPro && (
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
+          padding: '9px 14px', marginBottom: 12,
+          background: limitReached ? 'rgba(255,71,87,0.06)' : 'var(--bg-surface)',
+          border: `1px solid ${limitReached ? 'rgba(255,71,87,0.25)' : 'var(--border-subtle)'}`,
+          borderRadius: 8,
+        }}>
+          <span style={{ fontSize: 12.5, color: limitReached ? 'var(--red)' : 'var(--text-muted)', fontWeight: 600 }}>
+            {limitReached ? '🔒 Daily limit reached' : `${dailyCount} / ${FREE_DAILY_LIMIT} AI queries used today`}
+          </span>
+          {limitReached && (
+            <button className="btn-primary" style={{ fontSize: 12, padding: '5px 12px', whiteSpace: 'nowrap' }}
+              onClick={() => setShowUpgrade(true)}>
+              Upgrade to Pro →
+            </button>
+          )}
+        </div>
+      )}
 
       {!hasData ? (
         <div className="empty-state">
@@ -188,13 +240,13 @@ export default function TabAsk() {
             <input
               className="input"
               style={{ flex: 1 }}
-              placeholder="e.g. What do users say about the onboarding flow?"
+              placeholder={limitReached ? 'Upgrade to Pro to ask more questions' : 'e.g. What do users say about the onboarding flow?'}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(input); } }}
-              disabled={loading}
+              disabled={loading || limitReached}
             />
-            <button className="btn-primary" onClick={() => sendMessage(input)} disabled={loading || !input.trim()}
+            <button className="btn-primary" onClick={() => sendMessage(input)} disabled={loading || !input.trim() || limitReached}
               style={{ paddingLeft: 20, paddingRight: 20 }}>
               Send
             </button>

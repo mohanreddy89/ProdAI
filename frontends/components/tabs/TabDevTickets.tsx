@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import { useApp } from '@/contexts/AppContext';
+import { usePlan } from '@/hooks/usePlan';
+import UpgradeModal from '@/components/UpgradeModal';
 import { aiApi, jiraApi } from '@/lib/api';
 import { buildDevTicketsPrompt, prdToMarkdown, extractJson } from '@/lib/prompts';
 import type { DevTicket, TicketType, TicketPriority } from '@/lib/types';
@@ -88,10 +90,12 @@ function JiraIcon({ size = 13, color = '#0052CC' }: { size?: number; color?: str
 /* ── Single ticket card ── */
 function TicketCard({ ticket, onCopy, copied }: { ticket: DevTicket; onCopy: () => void; copied: boolean }) {
   const { state } = useApp();
+  const { isPro } = usePlan();
   const [expanded, setExpanded] = useState(false);
   const [jiraLoading, setJiraLoading] = useState(false);
   const [jiraResult, setJiraResult] = useState<{ issueKey: string; issueUrl: string } | null>(null);
   const [jiraError, setJiraError] = useState('');
+  const [showUpgrade, setShowUpgrade] = useState(false);
   const tc = TYPE_CONFIG[ticket.type] || TYPE_CONFIG.Task;
   const pc = PRIORITY_CONFIG[ticket.priority] || PRIORITY_CONFIG.Medium;
 
@@ -188,8 +192,21 @@ function TicketCard({ ticket, onCopy, copied }: { ticket: DevTicket; onCopy: () 
           {copied ? 'Copied' : 'Copy'}
         </button>
 
-        {/* Send to Jira */}
-        {state.jiraConnected && (
+        {/* Send to Jira — Pro only */}
+        {showUpgrade && <UpgradeModal feature="Jira integration" onClose={() => setShowUpgrade(false)} />}
+        {!isPro ? (
+          <button
+            onClick={e => { e.stopPropagation(); setShowUpgrade(true); }}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 4, padding: '4px 9px',
+              background: 'rgba(91,76,245,0.08)', border: '1px solid rgba(91,76,245,0.25)',
+              borderRadius: 6, fontSize: 11, fontWeight: 600, color: '#7C70F7',
+              cursor: 'pointer', fontFamily: 'var(--font-body)', flexShrink: 0,
+            }}
+          >
+            🔒 Jira
+          </button>
+        ) : state.jiraConnected && (
           jiraResult ? (
             <a
               href={jiraResult.issueUrl}
@@ -438,7 +455,9 @@ export default function TabDevTickets() {
     URL.revokeObjectURL(url);
   }
 
-  const filtered = tickets.filter(t =>
+  const FREE_TICKET_LIMIT = 5;
+  const visibleTickets = isPro ? tickets : tickets.slice(0, FREE_TICKET_LIMIT);
+  const filtered = visibleTickets.filter(t =>
     (filterType === 'All'     || t.type     === filterType) &&
     (filterPriority === 'All' || t.priority === filterPriority)
   );
@@ -680,6 +699,33 @@ export default function TabDevTickets() {
           {filtered.length === 0 && (
             <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)', fontSize: 13.5 }}>
               No tickets match the current filters.
+            </div>
+          )}
+
+          {!isPro && tickets.length > FREE_TICKET_LIMIT && (
+            <div style={{
+              marginTop: 8,
+              padding: '16px 20px',
+              background: 'linear-gradient(135deg, rgba(91,76,245,0.08) 0%, rgba(124,58,237,0.08) 100%)',
+              border: '1px solid rgba(91,76,245,0.25)',
+              borderRadius: 12,
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap',
+            }}>
+              <div>
+                <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 3 }}>
+                  🔒 {tickets.length - FREE_TICKET_LIMIT} more tickets hidden
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                  Upgrade to Pro to see all {tickets.length} generated tickets.
+                </div>
+              </div>
+              <button
+                className="btn-primary"
+                style={{ fontSize: 12.5, padding: '8px 18px', whiteSpace: 'nowrap' }}
+                onClick={() => setShowUpgrade(true)}
+              >
+                Upgrade to Pro →
+              </button>
             </div>
           )}
 

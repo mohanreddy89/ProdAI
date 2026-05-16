@@ -2,6 +2,8 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { useApp } from '@/contexts/AppContext';
+import { usePlan } from '@/hooks/usePlan';
+import UpgradeModal from '@/components/UpgradeModal';
 import type { JiraTicket, FeedbackItem } from '@/lib/types';
 
 /* ── constants ── */
@@ -289,8 +291,12 @@ function FeedbackEditRow({
 /* ─────────────────────────────────────────────────────────
    Main component
 ───────────────────────────────────────────────────────── */
+const FREE_FEEDBACK_LIMIT = 10;
+
 export default function TabInput() {
   const { state, dispatch } = useApp();
+  const { isPro } = usePlan();
+  const [showUpgrade, setShowUpgrade] = useState(false);
 
   /* ── feedback form ── */
   const [fbText, setFbText]         = useState('');
@@ -339,6 +345,9 @@ export default function TabInput() {
   /* ── actions ── */
   function addFeedback() {
     if (!fbText.trim()) return;
+    if (!isPro && state.feedbackItems.length >= FREE_FEEDBACK_LIMIT) {
+      setShowUpgrade(true); return;
+    }
     dispatch({
       type: 'ADD_FEEDBACK',
       item: { text: fbText.trim(), source: fbSource, customer: fbCustomer.trim(), timestamp: new Date().toISOString() },
@@ -348,9 +357,18 @@ export default function TabInput() {
 
   function importBulkFeedback() {
     const lines = bulkText.split('\n').map(l => l.trim()).filter(Boolean);
-    lines.forEach(line =>
-      dispatch({ type: 'ADD_FEEDBACK', item: { text: line, source: bulkSrc, customer: '', timestamp: new Date().toISOString() } })
-    );
+    if (!isPro) {
+      const remaining = FREE_FEEDBACK_LIMIT - state.feedbackItems.length;
+      if (remaining <= 0) { setShowUpgrade(true); setBulkOpen(false); return; }
+      lines.slice(0, remaining).forEach(line =>
+        dispatch({ type: 'ADD_FEEDBACK', item: { text: line, source: bulkSrc, customer: '', timestamp: new Date().toISOString() } })
+      );
+      if (lines.length > remaining) setShowUpgrade(true);
+    } else {
+      lines.forEach(line =>
+        dispatch({ type: 'ADD_FEEDBACK', item: { text: line, source: bulkSrc, customer: '', timestamp: new Date().toISOString() } })
+      );
+    }
     setBulkText(''); setBulkOpen(false);
   }
 
@@ -382,11 +400,32 @@ export default function TabInput() {
 
   return (
     <div className="animate-fade-up">
+      {showUpgrade && <UpgradeModal feature="Unlimited Feedback" onClose={() => setShowUpgrade(false)} />}
+
       {/* ── Page header ── */}
       <div className="page-header">
         <h1>Input Data</h1>
         <p>Add customer feedback and Jira tickets. The AI analyses only the data you provide here.</p>
       </div>
+
+      {/* ── Free plan feedback limit warning ── */}
+      {!isPro && state.feedbackItems.length >= FREE_FEEDBACK_LIMIT && (
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap',
+          padding: '12px 16px', marginBottom: 16,
+          background: 'rgba(255,71,87,0.06)',
+          border: '1px solid rgba(255,71,87,0.25)',
+          borderRadius: 10,
+        }}>
+          <span style={{ fontSize: 13, color: 'var(--red)', fontWeight: 600 }}>
+            🔒 10-item limit reached — upgrade to add unlimited feedback
+          </span>
+          <button className="btn-primary" style={{ fontSize: 12, padding: '6px 14px', whiteSpace: 'nowrap' }}
+            onClick={() => setShowUpgrade(true)}>
+            Upgrade to Pro →
+          </button>
+        </div>
+      )}
 
       {/* ── Summary strip ── */}
       {totalItems > 0 && (
