@@ -141,7 +141,7 @@ const NAV_GROUPS = [
   },
 ];
 
-export default function Sidebar() {
+export default function Sidebar({ highlightTab }: { highlightTab?: number | null }) {
   const { state, dispatch } = useApp();
   const router = useRouter();
 
@@ -259,6 +259,7 @@ export default function Sidebar() {
 
             {group.items.map((tab) => {
               const active = state.activeTab === tab.id;
+              const tourActive = highlightTab === tab.id;
               return (
                 <button
                   key={tab.id}
@@ -269,17 +270,21 @@ export default function Sidebar() {
                     padding: '6px 8px',
                     borderRadius: 6,
                     fontSize: 12.5,
-                    fontWeight: active ? 600 : 400,
+                    fontWeight: active || tourActive ? 600 : 400,
                     fontFamily: 'var(--font-body)',
-                    color: active ? S.textActive : S.textNormal,
-                    background: active ? S.activeBg : 'transparent',
-                    border: `1px solid ${active ? S.activeBdr : 'transparent'}`,
+                    color: active || tourActive ? S.textActive : S.textNormal,
+                    background: tourActive ? 'rgba(91,76,245,0.3)' : active ? S.activeBg : 'transparent',
+                    border: `1px solid ${tourActive ? 'rgba(91,76,245,0.7)' : active ? S.activeBdr : 'transparent'}`,
                     cursor: 'pointer',
                     transition: 'all 0.15s',
                     marginBottom: 1,
                     textAlign: 'left',
                     position: 'relative',
-                    boxShadow: active ? 'inset 3px 0 0 #7C70F7' : 'none',
+                    boxShadow: tourActive
+                      ? 'inset 3px 0 0 #7C70F7, 0 0 0 2px rgba(91,76,245,0.35), 0 0 12px rgba(91,76,245,0.25)'
+                      : active ? 'inset 3px 0 0 #7C70F7' : 'none',
+                    animation: tourActive ? 'tourPulse 1.8s ease-in-out infinite' : 'none',
+                    zIndex: tourActive ? 950 : 'auto',
                   }}
                   onMouseEnter={e => {
                     if (!active) {

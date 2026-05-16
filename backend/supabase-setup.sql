@@ -15,6 +15,7 @@ create table if not exists analyses (
   user_id         uuid not null references users(id) on delete cascade,
   name            text not null,
   feedback        text not null,
+  tickets         text not null default '[]',
   analysis_type   text not null,
   result          text not null,
   recommendations text not null default '[]',

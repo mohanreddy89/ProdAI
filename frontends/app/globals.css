@@ -487,6 +487,10 @@
   from { opacity: 0; max-height: 0; transform: translateY(-6px); }
   to   { opacity: 1; max-height: 2000px; transform: translateY(0); }
 }
+@keyframes tourPulse {
+  0%, 100% { box-shadow: inset 3px 0 0 #7C70F7, 0 0 0 2px rgba(91,76,245,0.35), 0 0 12px rgba(91,76,245,0.2); }
+  50%       { box-shadow: inset 3px 0 0 #7C70F7, 0 0 0 3px rgba(91,76,245,0.55), 0 0 20px rgba(91,76,245,0.4); }
+}
 @keyframes badgeShimmer {
   0%   { background-position: -200% center; }
   100% { background-position:  200% center; }

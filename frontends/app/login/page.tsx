@@ -125,6 +125,8 @@ function LoginPageInner() {
   useEffect(() => {
     const oauthError = searchParams.get('oauth_error');
     if (oauthError) setError(decodeURIComponent(oauthError));
+    const reason = searchParams.get('reason');
+    if (reason === 'session_expired') setError('Your session has expired. Please sign in again.');
   }, [searchParams]);
 
   async function handleSubmit(e: FormEvent) {

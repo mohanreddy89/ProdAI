@@ -44,6 +44,7 @@ export default function TabSaved() {
       await analysesApi.save({
         name: saveName || `Analysis ${new Date().toLocaleDateString()}`,
         feedback: state.feedbackItems,
+        tickets: state.jiraTickets,
         analysisType: state.analysisResult.analysis_type || 'comprehensive',
         result: state.analysisResult,
         recommendations: state.recommendations,
@@ -64,10 +65,12 @@ export default function TabSaved() {
       const recs = typeof a.recommendations === 'string' ? JSON.parse(a.recommendations) : a.recommendations;
       const roadmap = typeof a.roadmap === 'string' ? JSON.parse(a.roadmap) : a.roadmap;
       const feedback = typeof a.feedback === 'string' ? JSON.parse(a.feedback) : a.feedback;
+      const tickets = typeof a.tickets === 'string' ? JSON.parse(a.tickets) : (a.tickets ?? []);
       dispatch({ type: 'SET_ANALYSIS', result });
       dispatch({ type: 'SET_RECS', recs: recs || [] });
       dispatch({ type: 'SET_ROADMAP', roadmap: roadmap || [] });
       dispatch({ type: 'SET_FEEDBACK', items: feedback || [] });
+      dispatch({ type: 'SET_JIRA', tickets: tickets || [] });
       dispatch({ type: 'SET_ANALYSIS_NAME', name: a.name });
       dispatch({ type: 'SET_TAB', tab: 1 });
     } catch (e: any) {

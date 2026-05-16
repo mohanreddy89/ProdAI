@@ -30,7 +30,17 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   }
 
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || `Request failed: ${res.status}`);
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) {
+      // Token expired or invalid — clear session and send to login
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('cpm_token');
+        localStorage.removeItem('cpm_user');
+        window.location.href = '/login?reason=session_expired';
+      }
+    }
+    throw new Error(data.error || `Request failed: ${res.status}`);
+  }
   return data as T;
 }
 
@@ -64,6 +74,7 @@ export const analysesApi = {
   save: (payload: {
     name: string;
     feedback: any;
+    tickets?: any;
     analysisType: string;
     result: any;
     recommendations: any;

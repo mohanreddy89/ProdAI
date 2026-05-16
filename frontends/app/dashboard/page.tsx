@@ -21,6 +21,7 @@ import TabDevTickets from '@/components/tabs/TabDevTickets';
 import TabProfile from '@/components/tabs/TabProfile';
 import TabOutcome from '@/components/tabs/TabOutcome';
 import TabStrategicDevTickets from '@/components/tabs/TabStrategicDevTickets';
+import AppTour from '@/components/AppTour';
 
 /* index 0 = Home, 1 = Input, 2 = Analysis … 10 = PRD, 11 = Dev Tickets (Generate), 14 = Strategic Dev Tickets */
 const TABS = [
@@ -129,8 +130,17 @@ function DashboardInner() {
   const searchParams = useSearchParams();
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
   const [mounted, setMounted] = useState(false);
+  const [showTour, setShowTour] = useState(false);
+  const [tourHighlightTab, setTourHighlightTab] = useState<number | null>(null);
 
   useEffect(() => { setMounted(true); }, []);
+
+  // Show tour for first-time users who haven't seen it yet
+  useEffect(() => {
+    if (mounted && state.token && !localStorage.getItem('prodai_tour_done')) {
+      setShowTour(true);
+    }
+  }, [mounted, state.token]);
 
   useEffect(() => {
     if (mounted && !state.token) router.replace('/login');
@@ -175,8 +185,21 @@ function DashboardInner() {
         })
         .catch(() => setToast({ msg: 'Jira connected but failed to load status', type: 'success' }));
     } else if (jiraParam === 'error') {
-      const reason = searchParams.get('reason') || 'Unknown error';
-      setToast({ msg: `Jira connection failed: ${reason}`, type: 'error' });
+      const reason = searchParams.get('reason') || 'unknown';
+      const JIRA_ERRORS: Record<string, string> = {
+        token_exchange_failed:  'Token exchange failed — verify Callback URL in Atlassian developer console matches your backend URL.',
+        invalid_grant:          'Authorization code expired or already used — try connecting again.',
+        invalid_client:         'Invalid Atlassian Client ID or Secret — check your ATLASSIAN_CLIENT_ID / ATLASSIAN_CLIENT_SECRET.',
+        redirect_uri_mismatch:  'Redirect URI mismatch — the Callback URL in your Atlassian app must exactly match ATLASSIAN_REDIRECT_URI.',
+        access_denied:          'Access denied — you cancelled the Jira authorization.',
+        invalid_state:          'Session expired — please try connecting again.',
+        missing_code:           'No auth code received from Atlassian — try again.',
+        no_jira_sites:          'No Jira sites found on your Atlassian account.',
+        resources_failed:       'Could not fetch your Jira sites — check Atlassian API access.',
+        server_error:           'Server error during Jira connection — check backend logs.',
+      };
+      const msg = JIRA_ERRORS[reason] ?? `Jira connection failed: ${reason}`;
+      setToast({ msg, type: 'error' });
     }
 
     router.replace('/dashboard');
@@ -184,7 +207,7 @@ function DashboardInner() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 4500);
+    const t = setTimeout(() => setToast(null), toast.type === 'error' ? 9000 : 4500);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -239,8 +262,15 @@ function DashboardInner() {
         </div>
       </div>
 
+      {showTour && (
+        <AppTour
+          onDone={() => setShowTour(false)}
+          onHighlightTab={(tab) => setTourHighlightTab(tab)}
+        />
+      )}
+
       <div className="desktop-only" style={{ display: 'flex', minHeight: '100vh', background: 'var(--bg-base)' }}>
-        <Sidebar />
+        <Sidebar highlightTab={tourHighlightTab} />
 
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           {/* ── TopBar ── */}

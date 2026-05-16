@@ -19,7 +19,7 @@ router.get('/', authenticateToken, async (req: AuthRequest, res: Response) => {
   try {
     const { data: analyses, error } = await supabase
       .from('analyses')
-      .select('id, name, analysis_type, created_at, updated_at, feedback, result, recommendations, roadmap')
+      .select('id, name, analysis_type, created_at, updated_at, feedback, tickets, result, recommendations, roadmap')
       .eq('user_id', req.userId!)
       .order('created_at', { ascending: false });
 
@@ -33,6 +33,7 @@ router.get('/', authenticateToken, async (req: AuthRequest, res: Response) => {
       createdAt: a.created_at,
       updatedAt: a.updated_at,
       feedback: a.feedback,
+      tickets: a.tickets,
       result: a.result,
       recommendations: a.recommendations,
       roadmap: a.roadmap,
@@ -48,7 +49,7 @@ router.get('/', authenticateToken, async (req: AuthRequest, res: Response) => {
 // POST /api/analyses
 router.post('/', authenticateToken, async (req: AuthRequest, res: Response) => {
   try {
-    const { name, feedback, analysisType, result, recommendations, roadmap } = req.body;
+    const { name, feedback, tickets, analysisType, result, recommendations, roadmap } = req.body;
 
     if (!name || !feedback || !analysisType || !result) {
       return res.status(400).json({ error: 'Missing required fields: name, feedback, analysisType, result' });
@@ -70,6 +71,7 @@ router.post('/', authenticateToken, async (req: AuthRequest, res: Response) => {
         user_id: req.userId!,
         name,
         feedback: typeof feedback === 'string' ? feedback : JSON.stringify(feedback),
+        tickets: typeof tickets === 'string' ? tickets : JSON.stringify(tickets || []),
         analysis_type: analysisType,
         result: typeof result === 'string' ? result : JSON.stringify(result),
         recommendations: typeof recommendations === 'string' ? recommendations : JSON.stringify(recommendations || []),
