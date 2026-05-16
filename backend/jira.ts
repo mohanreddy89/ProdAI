@@ -194,8 +194,17 @@ router.get('/oauth/callback', async (req: Request, res: Response) => {
       }),
     });
     if (!tokRes.ok) {
-      console.error('[Jira OAuth] token exchange:', await tokRes.text());
-      return res.redirect(`${frontendBase}/dashboard?jira=error&reason=token_exchange_failed`);
+      const errBody = await tokRes.text();
+      console.error('[Jira OAuth] token exchange failed — HTTP', tokRes.status);
+      console.error('[Jira OAuth] Atlassian error:', errBody);
+      console.error('[Jira OAuth] redirect_uri used:', REDIRECT_URI());
+      let atlassianReason = 'token_exchange_failed';
+      try {
+        const parsed = JSON.parse(errBody);
+        // Atlassian returns { error, error_description }
+        if (parsed.error) atlassianReason = parsed.error;
+      } catch {}
+      return res.redirect(`${frontendBase}/dashboard?jira=error&reason=${encodeURIComponent(atlassianReason)}`);
     }
     const { access_token, refresh_token } = await tokRes.json() as any;
 
