@@ -1,5 +1,8 @@
 'use client';
 
+import { useState } from 'react';
+import { stripeApi } from '@/lib/api';
+
 const PRO_FEATURES = [
   { icon: '∞', label: 'Unlimited feedback & ticket input' },
   { icon: '🔍', label: 'Unlimited AI analyses per day' },
@@ -19,6 +22,21 @@ interface Props {
 }
 
 export default function UpgradeModal({ feature, onClose }: Props) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  async function handleUpgrade() {
+    setLoading(true);
+    setError('');
+    try {
+      const { url } = await stripeApi.createCheckoutSession();
+      window.location.href = url;
+    } catch (e: any) {
+      setError(e.message || 'Failed to open checkout. Please try again.');
+      setLoading(false);
+    }
+  }
+
   return (
     <div
       style={{
@@ -84,7 +102,7 @@ export default function UpgradeModal({ feature, onClose }: Props) {
             borderRadius: 12, padding: '14px 18px', marginBottom: 20,
             display: 'flex', alignItems: 'baseline', gap: 8,
           }}>
-            <span style={{ fontSize: 32, fontWeight: 800, color: '#fff', letterSpacing: '-1px', lineHeight: 1 }}>$29</span>
+            <span style={{ fontSize: 32, fontWeight: 800, color: '#fff', letterSpacing: '-1px', lineHeight: 1 }}>$19</span>
             <span style={{ fontSize: 14, color: 'rgba(255,255,255,0.45)', fontWeight: 500 }}>/month · cancel anytime</span>
           </div>
 
@@ -101,21 +119,46 @@ export default function UpgradeModal({ feature, onClose }: Props) {
             ))}
           </div>
 
+          {error && (
+            <div style={{
+              marginBottom: 12, padding: '9px 13px', borderRadius: 8,
+              background: 'rgba(255,71,87,0.1)', border: '1px solid rgba(255,71,87,0.3)',
+              fontSize: 12.5, color: '#ff6b7a',
+            }}>
+              {error}
+            </div>
+          )}
+
           {/* CTAs */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <a
-              href="mailto:amukantisaimohan@gmail.com?subject=ProdAI%20Pro%20-%20Upgrade%20Request&body=Hi%2C%20I%27d%20like%20to%20upgrade%20to%20ProdAI%20Pro%20(%2429%2Fmonth).%0A%0AMy%20account%20email%3A%20"
+            <button
+              onClick={handleUpgrade}
+              disabled={loading}
               style={{
-                display: 'block', textAlign: 'center',
-                padding: '13px 24px', borderRadius: 12,
-                background: 'linear-gradient(135deg, #5B4CF5, #7C70F7)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                padding: '13px 24px', borderRadius: 12, border: 'none',
+                background: loading ? 'rgba(91,76,245,0.5)' : 'linear-gradient(135deg, #5B4CF5, #7C70F7)',
                 color: '#fff', fontSize: 14, fontWeight: 700,
-                textDecoration: 'none', letterSpacing: '-0.1px',
-                boxShadow: '0 4px 16px rgba(91,76,245,0.4)',
+                cursor: loading ? 'not-allowed' : 'pointer',
+                letterSpacing: '-0.1px',
+                boxShadow: loading ? 'none' : '0 4px 16px rgba(91,76,245,0.4)',
+                fontFamily: 'var(--font-body)',
+                transition: 'opacity 0.15s',
               }}
             >
-              Upgrade to Pro — $29/month
-            </a>
+              {loading ? (
+                <>
+                  <span style={{
+                    width: 14, height: 14, border: '2px solid rgba(255,255,255,0.3)',
+                    borderTopColor: '#fff', borderRadius: '50%',
+                    animation: 'spin 0.7s linear infinite', display: 'inline-block',
+                  }} />
+                  Redirecting to checkout…
+                </>
+              ) : (
+                'Upgrade to Pro — $19/month'
+              )}
+            </button>
             <button
               onClick={onClose}
               style={{

@@ -3,7 +3,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/contexts/AppContext';
-import { userApi } from '@/lib/api';
+import { userApi, stripeApi } from '@/lib/api';
+import { usePlan } from '@/hooks/usePlan';
 import { JiraConnect } from '@/components/JiraConnect';
 
 /* ── small reusable section card ── */
@@ -187,7 +188,20 @@ function DeleteModal({
 /* ── Main component ── */
 export default function TabProfile() {
   const { state, dispatch } = useApp();
+  const { isPro } = usePlan();
   const router = useRouter();
+  const [portalLoading, setPortalLoading] = useState(false);
+
+  async function openBillingPortal() {
+    setPortalLoading(true);
+    try {
+      const { url } = await stripeApi.createPortal();
+      window.location.href = url;
+    } catch (e: any) {
+      alert(e.message || 'Could not open billing portal. Please try again.');
+      setPortalLoading(false);
+    }
+  }
 
   const email = state.user?.email || '';
   const initials = email.slice(0, 2).toUpperCase() || 'PM';
@@ -292,6 +306,42 @@ export default function TabProfile() {
         <Field label="Email address" value={email} />
         <Field label="Account ID" value={state.user?.id || '—'} />
       </Card>
+
+      {/* Billing (Pro only) */}
+      {isPro && (
+        <Card title="Billing">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 14 }}>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                <span style={{
+                  fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase',
+                  background: 'rgba(91,76,245,0.15)', color: 'var(--accent)',
+                  border: '1px solid rgba(91,76,245,0.3)', borderRadius: 99, padding: '2px 10px',
+                }}>
+                  Pro Plan
+                </span>
+                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>$19 / month</span>
+              </div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                Manage invoices, update payment method, or cancel anytime.
+              </div>
+            </div>
+            <button
+              onClick={openBillingPortal}
+              disabled={portalLoading}
+              style={{
+                padding: '9px 20px', borderRadius: 8, border: '1px solid var(--border-default)',
+                fontSize: 13, fontWeight: 600, cursor: portalLoading ? 'not-allowed' : 'pointer',
+                background: 'var(--bg-raised)', color: 'var(--text-primary)',
+                opacity: portalLoading ? 0.7 : 1, fontFamily: 'var(--font-body)',
+                whiteSpace: 'nowrap', flexShrink: 0,
+              }}
+            >
+              {portalLoading ? 'Opening…' : 'Manage Subscription →'}
+            </button>
+          </div>
+        </Card>
+      )}
 
       {/* Integrations */}
       <Card title="Integrations">

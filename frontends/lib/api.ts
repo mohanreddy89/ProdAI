@@ -140,6 +140,14 @@ export const jiraApi = {
     }),
 };
 
+// ── Stripe ──────────────────────────────────────────────────────────
+export const stripeApi = {
+  createCheckoutSession: () =>
+    request<{ url: string }>('/api/stripe/create-checkout-session', { method: 'POST' }),
+  createPortal: () =>
+    request<{ url: string }>('/api/stripe/portal', { method: 'POST' }),
+};
+
 // ── AI Proxy (calls go through backend, not directly to Cerebras) ───
 export const aiApi = {
   chat: (messages: Array<{ role: string; content: string }>, temperature = 0.0) =>
