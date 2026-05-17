@@ -3,13 +3,14 @@ import Stripe from 'stripe';
 import { supabase } from './supabase';
 import { authenticateToken, AuthRequest } from './middleware';
 import { log } from './logger';
+import { sendProWelcomeEmail } from './email';
 
 const router: Router = express.Router();
 
-function stripe(): Stripe {
+function stripe() {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) throw new Error('STRIPE_SECRET_KEY not configured');
-  return new Stripe(key, { apiVersion: '2025-04-30.basil' });
+  return new Stripe(key, { apiVersion: '2026-04-22.dahlia' });
 }
 
 const PRICE_ID      = () => process.env.STRIPE_PRICE_ID      ?? '';
@@ -96,7 +97,8 @@ router.post('/webhook', async (req: Request, res: Response) => {
     return res.status(500).json({ error: 'STRIPE_WEBHOOK_SECRET not configured' });
   }
 
-  let event: Stripe.Event;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let event: any;
   try {
     event = stripe().webhooks.constructEvent(req.body as Buffer, sig, secret);
   } catch (err: any) {
@@ -108,7 +110,7 @@ router.post('/webhook', async (req: Request, res: Response) => {
     switch (event.type) {
 
       case 'checkout.session.completed': {
-        const session = event.data.object as Stripe.Checkout.Session;
+        const session = event.data.object as { id: string; metadata?: Record<string, string>; customer?: string | null };
         const userId  = session.metadata?.userId;
         if (!userId) { log('WARN', 'stripe_missing_user_metadata', { sessionId: session.id }); break; }
         await supabase.from('users').update({
@@ -116,11 +118,13 @@ router.post('/webhook', async (req: Request, res: Response) => {
           stripe_customer_id: session.customer as string,
         }).eq('id', userId);
         log('INFO', 'stripe_upgraded_to_pro', { userId });
+        const { data: upgradedUser } = await supabase.from('users').select('email').eq('id', userId).single();
+        if (upgradedUser?.email) sendProWelcomeEmail(upgradedUser.email).catch(() => {});
         break;
       }
 
       case 'customer.subscription.deleted': {
-        const sub    = event.data.object as Stripe.Subscription;
+        const sub = event.data.object as { metadata?: Record<string, string>; customer?: string | null };
         const userId = sub.metadata?.userId;
         if (userId) {
           await supabase.from('users').update({ plan: 'free' }).eq('id', userId);
@@ -138,7 +142,7 @@ router.post('/webhook', async (req: Request, res: Response) => {
       }
 
       case 'invoice.payment_failed': {
-        const invoice = event.data.object as Stripe.Invoice;
+        const invoice = event.data.object as { customer?: string | null };
         log('WARN', 'stripe_payment_failed', { customerId: invoice.customer });
         // Could send a reminder email here — skipping for now
         break;
