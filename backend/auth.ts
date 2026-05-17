@@ -51,7 +51,7 @@ router.post('/signup', async (req: Request, res: Response) => {
 
     if (error || !user) {
       console.error('Signup DB error:', error);
-      return res.status(500).json({ error: 'Failed to create account' });
+      return res.status(500).json({ error: error?.message || 'Failed to create account. Please try again.' });
     }
 
     const secret = process.env.JWT_SECRET;
