@@ -140,12 +140,14 @@ export const jiraApi = {
     }),
 };
 
-// ── Stripe ──────────────────────────────────────────────────────────
-export const stripeApi = {
-  createCheckoutSession: () =>
-    request<{ url: string }>('/api/stripe/create-checkout-session', { method: 'POST' }),
-  createPortal: () =>
-    request<{ url: string }>('/api/stripe/portal', { method: 'POST' }),
+// ── Payments (Razorpay) ──────────────────────────────────────────────
+export const paymentsApi = {
+  createSubscription: () =>
+    request<{ subscriptionId: string; keyId: string }>('/api/payments/subscription', { method: 'POST' }),
+  verifyPayment: (data: { razorpay_payment_id: string; razorpay_subscription_id: string; razorpay_signature: string }) =>
+    request<{ success: boolean }>('/api/payments/verify', { method: 'POST', body: JSON.stringify(data) }),
+  cancelSubscription: () =>
+    request<{ message: string }>('/api/payments/cancel', { method: 'POST' }),
 };
 
 // ── AI Proxy (calls go through backend, not directly to Cerebras) ───

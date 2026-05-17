@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/contexts/AppContext';
-import { userApi, stripeApi } from '@/lib/api';
+import { userApi, paymentsApi } from '@/lib/api';
 import { usePlan } from '@/hooks/usePlan';
 import { JiraConnect } from '@/components/JiraConnect';
 
@@ -190,16 +190,20 @@ export default function TabProfile() {
   const { state, dispatch } = useApp();
   const { isPro } = usePlan();
   const router = useRouter();
-  const [portalLoading, setPortalLoading] = useState(false);
+  const [cancelLoading, setCancelLoading] = useState(false);
+  const [cancelDone,    setCancelDone]    = useState(false);
 
-  async function openBillingPortal() {
-    setPortalLoading(true);
+  async function handleCancelSubscription() {
+    if (!window.confirm('Are you sure you want to cancel? Your Pro access continues until the end of the current billing period.')) return;
+    setCancelLoading(true);
     try {
-      const { url } = await stripeApi.createPortal();
-      window.location.href = url;
+      const { message } = await paymentsApi.cancelSubscription();
+      setCancelDone(true);
+      alert(message);
     } catch (e: any) {
-      alert(e.message || 'Could not open billing portal. Please try again.');
-      setPortalLoading(false);
+      alert(e.message || 'Could not cancel subscription. Please try again or email support@tryprodai.com');
+    } finally {
+      setCancelLoading(false);
     }
   }
 
@@ -320,25 +324,27 @@ export default function TabProfile() {
                 }}>
                   Pro Plan
                 </span>
-                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>$19 / month</span>
+                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>₹1,799 / month</span>
               </div>
               <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                Manage invoices, update payment method, or cancel anytime.
+                {cancelDone ? 'Cancellation scheduled — access continues until end of billing period.' : 'Your Pro access is active. Cancel anytime below.'}
               </div>
             </div>
-            <button
-              onClick={openBillingPortal}
-              disabled={portalLoading}
-              style={{
-                padding: '9px 20px', borderRadius: 8, border: '1px solid var(--border-default)',
-                fontSize: 13, fontWeight: 600, cursor: portalLoading ? 'not-allowed' : 'pointer',
-                background: 'var(--bg-raised)', color: 'var(--text-primary)',
-                opacity: portalLoading ? 0.7 : 1, fontFamily: 'var(--font-body)',
-                whiteSpace: 'nowrap', flexShrink: 0,
-              }}
-            >
-              {portalLoading ? 'Opening…' : 'Manage Subscription →'}
-            </button>
+            {!cancelDone && (
+              <button
+                onClick={handleCancelSubscription}
+                disabled={cancelLoading}
+                style={{
+                  padding: '9px 20px', borderRadius: 8, border: '1px solid rgba(220,38,38,0.3)',
+                  fontSize: 13, fontWeight: 600, cursor: cancelLoading ? 'not-allowed' : 'pointer',
+                  background: 'transparent', color: 'var(--red, #dc2626)',
+                  opacity: cancelLoading ? 0.7 : 1, fontFamily: 'var(--font-body)',
+                  whiteSpace: 'nowrap', flexShrink: 0,
+                }}
+              >
+                {cancelLoading ? 'Cancelling…' : 'Cancel Subscription'}
+              </button>
+            )}
           </div>
         </Card>
       )}

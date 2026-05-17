@@ -1,7 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { stripeApi } from '@/lib/api';
+import { useRouter } from 'next/navigation';
+import { useApp } from '@/contexts/AppContext';
+import { paymentsApi } from '@/lib/api';
 
 const PRO_FEATURES = [
   { icon: '∞', label: 'Unlimited feedback & ticket input' },
@@ -16,26 +18,109 @@ const PRO_FEATURES = [
   { icon: '💾', label: 'Unlimited saved analyses' },
 ];
 
+function loadRazorpayScript(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (typeof window === 'undefined') { resolve(false); return; }
+    if ((window as any).Razorpay)     { resolve(true);  return; }
+    const script  = document.createElement('script');
+    script.src    = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
 interface Props {
   feature: string;
   onClose: () => void;
 }
 
 export default function UpgradeModal({ feature, onClose }: Props) {
+  const router             = useRouter();
+  const { state, dispatch } = useApp();
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [status,  setStatus]  = useState('');   // 'preparing' | 'verifying' | ''
+  const [error,   setError]   = useState('');
 
   async function handleUpgrade() {
     setLoading(true);
     setError('');
+    setStatus('preparing');
+
     try {
-      const { url } = await stripeApi.createCheckoutSession();
-      window.location.href = url;
+      // 1. Create Razorpay subscription on backend
+      const { subscriptionId, keyId } = await paymentsApi.createSubscription();
+
+      // 2. Load Razorpay checkout SDK
+      const loaded = await loadRazorpayScript();
+      if (!loaded) throw new Error('Failed to load payment SDK. Check your internet connection and try again.');
+
+      setLoading(false); // Razorpay opens its own modal — reset our spinner
+
+      // 3. Open Razorpay checkout
+      const rzp = new (window as any).Razorpay({
+        key:             keyId,
+        subscription_id: subscriptionId,
+        name:            'ProdAI',
+        description:     'Pro Plan · ₹1,799/month',
+        prefill:         { email: state.user?.email ?? '' },
+        theme:           { color: '#5B4CF5' },
+        modal: {
+          ondismiss: () => {
+            setLoading(false);
+            setStatus('');
+          },
+        },
+        handler: function(response: {
+          razorpay_payment_id:    string;
+          razorpay_subscription_id: string;
+          razorpay_signature:     string;
+        }) {
+          setLoading(true);
+          setStatus('verifying');
+          setError('');
+
+          paymentsApi.verifyPayment(response)
+            .then(() => {
+              // Optimistic plan update so gates unlock immediately
+              try {
+                const raw = localStorage.getItem('cpm_user');
+                if (raw) {
+                  const user    = JSON.parse(raw);
+                  const updated = { ...user, plan: 'pro' };
+                  localStorage.setItem('cpm_user', JSON.stringify(updated));
+                  dispatch({ type: 'UPDATE_USER', user: updated });
+                }
+              } catch {}
+              router.push('/upgrade/success');
+            })
+            .catch((e: any) => {
+              setError(e.message || 'Payment received but verification failed. Please contact support@tryprodai.com');
+              setLoading(false);
+              setStatus('');
+            });
+        },
+      });
+
+      rzp.on('payment.failed', (response: any) => {
+        setError(`Payment failed: ${response?.error?.description || 'Please try a different card.'}`);
+        setLoading(false);
+        setStatus('');
+      });
+
+      rzp.open();
     } catch (e: any) {
       setError(e.message || 'Failed to open checkout. Please try again.');
       setLoading(false);
+      setStatus('');
     }
   }
+
+  const btnLabel = status === 'verifying'
+    ? 'Verifying payment…'
+    : status === 'preparing'
+    ? 'Opening checkout…'
+    : 'Upgrade to Pro — ₹1,799/month';
 
   return (
     <div
@@ -44,8 +129,7 @@ export default function UpgradeModal({ feature, onClose }: Props) {
         background: 'rgba(0,0,0,0.62)',
         backdropFilter: 'blur(6px)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: 24,
-        fontFamily: 'var(--font-body)',
+        padding: 24, fontFamily: 'var(--font-body)',
       }}
       onClick={onClose}
     >
@@ -60,11 +144,10 @@ export default function UpgradeModal({ feature, onClose }: Props) {
         }}
         onClick={e => e.stopPropagation()}
       >
-        {/* Purple gradient top bar */}
         <div style={{ height: 4, background: 'linear-gradient(90deg, #5B4CF5, #7C70F7, #818CF8)' }} />
 
         <div style={{ padding: '24px 28px 28px' }}>
-          {/* Header row */}
+          {/* Header */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
             <div>
               <div style={{
@@ -88,7 +171,6 @@ export default function UpgradeModal({ feature, onClose }: Props) {
               style={{
                 background: 'none', border: 'none', color: 'rgba(255,255,255,0.35)',
                 fontSize: 22, cursor: 'pointer', padding: '0 2px', lineHeight: 1, flexShrink: 0,
-                transition: 'color 0.15s',
               }}
               onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = 'rgba(255,255,255,0.7)'; }}
               onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = 'rgba(255,255,255,0.35)'; }}
@@ -97,12 +179,11 @@ export default function UpgradeModal({ feature, onClose }: Props) {
 
           {/* Price */}
           <div style={{
-            background: 'rgba(91,76,245,0.12)',
-            border: '1px solid rgba(91,76,245,0.25)',
+            background: 'rgba(91,76,245,0.12)', border: '1px solid rgba(91,76,245,0.25)',
             borderRadius: 12, padding: '14px 18px', marginBottom: 20,
             display: 'flex', alignItems: 'baseline', gap: 8,
           }}>
-            <span style={{ fontSize: 32, fontWeight: 800, color: '#fff', letterSpacing: '-1px', lineHeight: 1 }}>$19</span>
+            <span style={{ fontSize: 32, fontWeight: 800, color: '#fff', letterSpacing: '-1px', lineHeight: 1 }}>₹1,799</span>
             <span style={{ fontSize: 14, color: 'rgba(255,255,255,0.45)', fontWeight: 500 }}>/month · cancel anytime</span>
           </div>
 
@@ -129,7 +210,6 @@ export default function UpgradeModal({ feature, onClose }: Props) {
             </div>
           )}
 
-          {/* CTAs */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <button
               onClick={handleUpgrade}
@@ -140,10 +220,8 @@ export default function UpgradeModal({ feature, onClose }: Props) {
                 background: loading ? 'rgba(91,76,245,0.5)' : 'linear-gradient(135deg, #5B4CF5, #7C70F7)',
                 color: '#fff', fontSize: 14, fontWeight: 700,
                 cursor: loading ? 'not-allowed' : 'pointer',
-                letterSpacing: '-0.1px',
                 boxShadow: loading ? 'none' : '0 4px 16px rgba(91,76,245,0.4)',
-                fontFamily: 'var(--font-body)',
-                transition: 'opacity 0.15s',
+                fontFamily: 'var(--font-body)', transition: 'opacity 0.15s',
               }}
             >
               {loading ? (
@@ -153,11 +231,9 @@ export default function UpgradeModal({ feature, onClose }: Props) {
                     borderTopColor: '#fff', borderRadius: '50%',
                     animation: 'spin 0.7s linear infinite', display: 'inline-block',
                   }} />
-                  Redirecting to checkout…
+                  {btnLabel}
                 </>
-              ) : (
-                'Upgrade to Pro — $19/month'
-              )}
+              ) : btnLabel}
             </button>
             <button
               onClick={onClose}

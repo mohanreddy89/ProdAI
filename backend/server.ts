@@ -9,7 +9,7 @@ import aiRouter from './ai';
 import pipelineRunsRouter from './pipelineRuns';
 import outcomesRouter from './outcomes';
 import jiraRouter from './jira';
-import stripeRouter from './stripe';
+import paymentsRouter from './razorpay';
 import workflowRouter from './src/routes/workflow';
 import { supabase } from './supabase';
 import { log } from './logger';
@@ -60,8 +60,8 @@ const corsMiddleware = cors({
 app.use('/api', corsMiddleware);
 app.use('/auth', corsMiddleware);
 
-// Stripe webhook needs raw body BEFORE express.json() parses it
-app.use('/api/stripe/webhook', express.raw({ type: 'application/json' }));
+// Lemon Squeezy webhook needs raw body BEFORE express.json() parses it (for HMAC verification)
+app.use('/api/payments/webhook', express.raw({ type: 'application/json' }));
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
@@ -94,7 +94,7 @@ app.use('/api/ai',           aiRouter); // AI router manages its own per-user ra
 app.use('/api/pipeline-runs', saveLimiter, pipelineRunsRouter);
 app.use('/api/outcomes',      saveLimiter, outcomesRouter);
 app.use('/api/jira',          jiraRouter); // OAuth start/callback + issue creation
-app.use('/api/stripe',        stripeRouter);
+app.use('/api/payments',      paymentsRouter);
 app.use('/api/workflow',      saveLimiter, workflowRouter);
 
 // Health check — includes uptime + memory for basic observability
