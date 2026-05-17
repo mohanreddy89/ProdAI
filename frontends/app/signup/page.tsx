@@ -205,7 +205,7 @@ export default function SignupPage() {
                 <p className="auth-form-subtitle">Free to start · No credit card required</p>
               </div>
 
-              {error && <div className="auth-error"><ErrorIcon />{error}</div>}
+              <div style={{ minHeight: 44 }}>{error && <div className="auth-error"><ErrorIcon />{error}</div>}</div>
 
               {/* Social sign-up buttons */}
               <div className="auth-social-row" style={{ marginBottom: 16 }}>
@@ -306,7 +306,7 @@ export default function SignupPage() {
                 <p className="auth-form-subtitle">We&apos;ll personalise your experience based on how you work.</p>
               </div>
 
-              {error && <div className="auth-error"><ErrorIcon />{error}</div>}
+              <div style={{ minHeight: 44 }}>{error && <div className="auth-error"><ErrorIcon />{error}</div>}</div>
 
               <div className="auth-role-grid">
                 {ROLES.map((r) => (
@@ -349,7 +349,7 @@ export default function SignupPage() {
                 <p className="auth-form-subtitle">Pick all that apply — we&apos;ll set up your workspace accordingly.</p>
               </div>
 
-              {error && <div className="auth-error"><ErrorIcon />{error}</div>}
+              <div style={{ minHeight: 44 }}>{error && <div className="auth-error"><ErrorIcon />{error}</div>}</div>
 
               <div className="auth-goals-grid">
                 {GOALS.map((g) => {
