@@ -328,6 +328,7 @@ router.get('/google/callback', async (req: Request, res: Response) => {
     });
     const tokenData = await tokenRes.json() as any;
     if (!tokenData.access_token) {
+      console.error('Google token exchange failed:', JSON.stringify(tokenData));
       return res.redirect(`${frontendUrl}/login?error=oauth_failed`);
     }
 
