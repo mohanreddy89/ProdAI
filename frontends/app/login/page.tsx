@@ -124,11 +124,17 @@ function LoginPageInner() {
 
   useEffect(() => {
     const oauthError = searchParams.get('oauth_error');
+    const errorParam = searchParams.get('error');
     const reason     = searchParams.get('reason');
+
     if (oauthError) setError(decodeURIComponent(oauthError));
+    else if (errorParam === 'oauth_failed')        setError('Google sign-in failed. Please try again or use email/password.');
+    else if (errorParam === 'oauth_not_configured') setError('Google sign-in is not configured. Please use email/password.');
+    else if (errorParam === 'no_email')             setError('Google did not return an email address. Try a different account.');
+    else if (errorParam)                            setError(decodeURIComponent(errorParam));
     if (reason === 'session_expired') setError('Your session has expired. Please sign in again.');
     // Clean URL so refreshing the page doesn't re-show the error
-    if (oauthError || reason) window.history.replaceState({}, '', '/login');
+    if (oauthError || errorParam || reason) window.history.replaceState({}, '', '/login');
   }, [searchParams]);
 
   async function handleSubmit(e: FormEvent) {
