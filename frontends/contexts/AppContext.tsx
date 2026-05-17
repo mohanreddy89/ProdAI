@@ -195,15 +195,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // On mount: restore auth + work-in-progress session from localStorage
   useEffect(() => {
-    // Auth
-    const token = localStorage.getItem('cpm_token');
+    // Auth — validate JWT expiry before restoring to avoid a 401 → redirect loop
+    const token   = localStorage.getItem('cpm_token');
     const userStr = localStorage.getItem('cpm_user');
     if (token && userStr) {
+      let expired = true;
       try {
-        dispatch({ type: 'LOGIN', user: JSON.parse(userStr), token });
-      } catch {
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        expired = typeof payload.exp === 'number' && payload.exp * 1000 < Date.now();
+      } catch { /* malformed token — treat as expired */ }
+
+      if (expired) {
         localStorage.removeItem('cpm_token');
         localStorage.removeItem('cpm_user');
+      } else {
+        try {
+          dispatch({ type: 'LOGIN', user: JSON.parse(userStr), token });
+        } catch {
+          localStorage.removeItem('cpm_token');
+          localStorage.removeItem('cpm_user');
+        }
       }
     }
 
