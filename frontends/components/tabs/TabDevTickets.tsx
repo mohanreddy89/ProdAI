@@ -377,7 +377,9 @@ function TicketCard({ ticket, onCopy, copied }: { ticket: DevTicket; onCopy: () 
 /* ── Main component ── */
 export default function TabDevTickets() {
   const { state, dispatch } = useApp();
+  const { isPro } = usePlan();
 
+  const [showUpgrade, setShowUpgrade] = useState(false);
   const [sourceType, setSourceType] = useState<'prd' | 'requirement'>('requirement');
   const [requirement, setRequirement] = useState('');
   const [loading, setLoading]         = useState(false);
@@ -488,6 +490,7 @@ export default function TabDevTickets() {
   });
 
   return (
+    <>
     <div className="animate-fade-up">
 
       {/* ── Header ── */}
@@ -748,5 +751,8 @@ export default function TabDevTickets() {
       )}
 
     </div>
+
+    {showUpgrade && <UpgradeModal feature="full dev ticket access" onClose={() => setShowUpgrade(false)} />}
+    </>
   );
 }
