@@ -240,7 +240,7 @@ export async function sendProWelcomeEmail(to: string): Promise<void> {
     <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="margin-bottom:28px">
       <tr><td style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.07);border-radius:10px;padding:14px 20px;text-align:center">
         <p style="margin:0 0 4px;font-size:12.5px;color:rgba(255,255,255,0.38)">
-          Billed at <strong style="color:rgba(255,255,255,0.58)">$19 / month</strong> &nbsp;·&nbsp; Cancel anytime from Profile &rarr; Billing
+          Billed at <strong style="color:rgba(255,255,255,0.58)">₹1,799 / month</strong> &nbsp;·&nbsp; Cancel anytime from Profile &rarr; Billing
         </p>
         <p style="margin:0;font-size:12px;color:rgba(255,255,255,0.28)">Questions about your subscription? Reply to this email.</p>
       </td></tr>
@@ -274,7 +274,7 @@ export async function sendProWelcomeEmail(to: string): Promise<void> {
     to,
     subject: "You're now on Pro — all features unlocked",
     html,
-    text: `Welcome to Pro!\n\nYour payment is confirmed. Here's everything that's now unlocked:\n\n- Unlimited feedback & analyses\n- Push tickets directly to Jira\n- Roadmap export & sharing\n- Full AI-inferred KPIs in PRD\n- Dev handoff documents\n- Outcome & KPI tracking\n- Shareable analysis links\n- Unlimited Ask AI (500/mo soft cap)\n\nOpen your workspace: ${frontendUrl}/dashboard\n\nBilled at $19/month — cancel anytime from Profile → Billing.\nQuestions about your subscription? Just reply to this email.\n\n— Sai Mohan, Founder, ProdAI`,
+    text: `Welcome to Pro!\n\nYour payment is confirmed. Here's everything that's now unlocked:\n\n- Unlimited feedback & analyses\n- Push tickets directly to Jira\n- Roadmap export & sharing\n- Full AI-inferred KPIs in PRD\n- Dev handoff documents\n- Outcome & KPI tracking\n- Shareable analysis links\n- Unlimited Ask AI (500/mo soft cap)\n\nOpen your workspace: ${frontendUrl}/dashboard\n\nBilled at ₹1,799/month — cancel anytime from Profile → Billing.\nQuestions about your subscription? Just reply to this email.\n\n— Sai Mohan, Founder, ProdAI`,
   });
 }
 
