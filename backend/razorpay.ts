@@ -96,7 +96,7 @@ router.post('/verify', authenticateToken, async (req: AuthRequest, res: Response
     log('INFO', 'rzp_upgraded_to_pro', { userId, razorpay_payment_id });
 
     const { data: u } = await supabase.from('users').select('email').eq('id', userId).single();
-    if (u?.email) sendProWelcomeEmail(u.email).catch(() => {});
+    if (u?.email) sendProWelcomeEmail(u.email).catch((err) => console.error('[EMAIL] Pro welcome email failed:', err?.message));
 
     return res.json({ success: true });
   } catch (err: any) {
@@ -292,7 +292,7 @@ router.post('/verify-order', authenticateToken, async (req: AuthRequest, res: Re
     log('INFO', 'rzp_order_upgraded_to_pro', { userId, razorpay_payment_id });
 
     const { data: u } = await supabase.from('users').select('email').eq('id', userId).single();
-    if (u?.email) sendProWelcomeEmail(u.email).catch(() => {});
+    if (u?.email) sendProWelcomeEmail(u.email).catch((err) => console.error('[EMAIL] Pro welcome email failed:', err?.message));
 
     return res.json({ success: true });
   } catch (err: any) {

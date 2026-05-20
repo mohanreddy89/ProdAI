@@ -59,7 +59,7 @@ router.post('/signup', async (req: Request, res: Response) => {
     const token = jwt.sign({ userId: user.id }, secret, { expiresIn: '7d' });
 
     log('INFO', 'user_signup', { userId: user.id });
-    sendWelcomeEmail(user.email).catch(() => {}); // fire-and-forget
+    sendWelcomeEmail(user.email).catch((err) => console.error('[EMAIL] Welcome email failed:', err?.message));
     return res.status(201).json({
       message: 'Account created successfully',
       token,
