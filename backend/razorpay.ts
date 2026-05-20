@@ -223,4 +223,82 @@ router.post('/webhook', async (req: Request, res: Response) => {
   return res.json({ received: true });
 });
 
+// ── POST /api/payments/order ─────────────────────────────────────────────────
+// Creates a one-time Razorpay order (used when recurring payments not yet enabled).
+router.post('/order', authenticateToken, async (req: AuthRequest, res: Response) => {
+  const userId = req.userId!;
+  try {
+    if (!KEY_ID()) {
+      return res.status(503).json({ error: 'Payments not configured. Set RAZORPAY_KEY_ID in backend env.' });
+    }
+
+    const { data: user } = await supabase
+      .from('users').select('email, plan').eq('id', userId).single();
+    if (!user)              return res.status(404).json({ error: 'User not found' });
+    if (user.plan === 'pro') return res.status(400).json({ error: 'Already on Pro plan' });
+
+    const resp = await fetch(`${RZP_API}/orders`, {
+      method: 'POST',
+      headers: { Authorization: rzpAuth(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        amount:   179900, // ₹1,799 in paise
+        currency: 'INR',
+        notes:    { user_id: userId, email: user.email },
+      }),
+    });
+
+    if (!resp.ok) {
+      const err = await resp.text();
+      log('ERROR', 'rzp_order_create_error', { userId, status: resp.status, err });
+      return res.status(502).json({ error: 'Failed to create order with Razorpay' });
+    }
+
+    const data: any = await resp.json();
+    const orderId: string = data?.id;
+    if (!orderId) return res.status(502).json({ error: 'No order ID returned from Razorpay' });
+
+    log('INFO', 'rzp_order_created', { userId, orderId });
+    return res.json({ orderId, keyId: KEY_ID() });
+  } catch (err: any) {
+    log('ERROR', 'rzp_order_error', { userId, error: err.message });
+    return res.status(500).json({ error: err.message || 'Failed to create order' });
+  }
+});
+
+// ── POST /api/payments/verify-order ─────────────────────────────────────────
+// Verifies a one-time order payment and upgrades the user to Pro.
+router.post('/verify-order', authenticateToken, async (req: AuthRequest, res: Response) => {
+  const userId = req.userId!;
+  try {
+    const { razorpay_payment_id, razorpay_order_id, razorpay_signature } = req.body;
+    if (!razorpay_payment_id || !razorpay_order_id || !razorpay_signature) {
+      return res.status(400).json({ error: 'Missing payment verification fields' });
+    }
+
+    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    if (!keySecret) return res.status(500).json({ error: 'RAZORPAY_KEY_SECRET not configured' });
+
+    const body    = `${razorpay_order_id}|${razorpay_payment_id}`;
+    const digest  = createHmac('sha256', keySecret).update(body).digest('hex');
+    const trusted = Buffer.from(digest,             'utf8');
+    const given   = Buffer.from(razorpay_signature, 'utf8');
+
+    if (trusted.length !== given.length || !timingSafeEqual(trusted, given)) {
+      log('WARN', 'rzp_order_sig_failed', { userId });
+      return res.status(400).json({ error: 'Payment signature verification failed' });
+    }
+
+    await supabase.from('users').update({ plan: 'pro' }).eq('id', userId);
+    log('INFO', 'rzp_order_upgraded_to_pro', { userId, razorpay_payment_id });
+
+    const { data: u } = await supabase.from('users').select('email').eq('id', userId).single();
+    if (u?.email) sendProWelcomeEmail(u.email).catch(() => {});
+
+    return res.json({ success: true });
+  } catch (err: any) {
+    log('ERROR', 'rzp_verify_order_error', { userId, error: err.message });
+    return res.status(500).json({ error: err.message || 'Verification failed' });
+  }
+});
+
 export default router;

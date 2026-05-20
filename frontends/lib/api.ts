@@ -151,6 +151,10 @@ export const paymentsApi = {
     request<{ success: boolean }>('/api/payments/verify', { method: 'POST', body: JSON.stringify(data) }),
   cancelSubscription: () =>
     request<{ message: string }>('/api/payments/cancel', { method: 'POST' }),
+  createOrder: () =>
+    request<{ orderId: string; keyId: string }>('/api/payments/order', { method: 'POST' }),
+  verifyOrder: (data: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) =>
+    request<{ success: boolean }>('/api/payments/verify-order', { method: 'POST', body: JSON.stringify(data) }),
 };
 
 // ── AI Proxy (calls go through backend, not directly to Cerebras) ───

@@ -48,8 +48,8 @@ export default function UpgradeModal({ feature, onClose }: Props) {
     setStatus('preparing');
 
     try {
-      // 1. Create Razorpay subscription on backend
-      const { subscriptionId, keyId } = await paymentsApi.createSubscription();
+      // 1. Create Razorpay order on backend
+      const { orderId, keyId } = await paymentsApi.createOrder();
 
       // 2. Load Razorpay checkout SDK
       const loaded = await loadRazorpayScript();
@@ -59,8 +59,10 @@ export default function UpgradeModal({ feature, onClose }: Props) {
 
       // 3. Open Razorpay checkout
       const rzp = new (window as any).Razorpay({
-        key:             keyId,
-        subscription_id: subscriptionId,
+        key:      keyId,
+        order_id: orderId,
+        amount:   179900,
+        currency: 'INR',
         name:            'ProdAI',
         description:     'Pro Plan · ₹1,799/month',
         prefill:         { email: state.user?.email ?? '' },
@@ -72,15 +74,15 @@ export default function UpgradeModal({ feature, onClose }: Props) {
           },
         },
         handler: function(response: {
-          razorpay_payment_id:    string;
-          razorpay_subscription_id: string;
-          razorpay_signature:     string;
+          razorpay_payment_id: string;
+          razorpay_order_id:   string;
+          razorpay_signature:  string;
         }) {
           setLoading(true);
           setStatus('verifying');
           setError('');
 
-          paymentsApi.verifyPayment(response)
+          paymentsApi.verifyOrder(response)
             .then(() => {
               // Optimistic plan update so gates unlock immediately
               try {
