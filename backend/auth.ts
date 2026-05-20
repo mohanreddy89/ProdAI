@@ -46,7 +46,7 @@ router.post('/signup', async (req: Request, res: Response) => {
     const { data: user, error } = await supabase
       .from('users')
       .insert({ email, password: hashedPassword })
-      .select('id, email, plan')
+      .select('id, email')
       .single();
 
     if (error || !user) {
@@ -63,7 +63,7 @@ router.post('/signup', async (req: Request, res: Response) => {
     return res.status(201).json({
       message: 'Account created successfully',
       token,
-      user: { id: user.id, email: user.email, plan: user.plan ?? 'free' },
+      user: { id: user.id, email: user.email, plan: 'free' },
     });
   } catch (error) {
     console.error('Signup error:', error);
@@ -82,7 +82,7 @@ router.post('/login', async (req: Request, res: Response) => {
 
     const { data: user } = await supabase
       .from('users')
-      .select('id, email, password, plan')
+      .select('id, email, password')
       .eq('email', email)
       .single();
 
@@ -102,7 +102,7 @@ router.post('/login', async (req: Request, res: Response) => {
     return res.status(200).json({
       message: 'Login successful',
       token,
-      user: { id: user.id, email: user.email, plan: user.plan ?? 'free' },
+      user: { id: user.id, email: user.email, plan: 'free' },
     });
   } catch (error) {
     console.error('Login error:', error);
@@ -257,21 +257,21 @@ function issueJwt(userId: string): string {
 async function findOrCreateOAuthUser(email: string): Promise<{ id: string; email: string; plan: string; isNew: boolean }> {
   const { data: existing } = await supabase
     .from('users')
-    .select('id, email, plan')
+    .select('id, email')
     .eq('email', email)
     .single();
 
-  if (existing) return { ...existing, plan: existing.plan ?? 'free', isNew: false };
+  if (existing) return { ...existing, plan: 'free', isNew: false };
 
   const randomPassword = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12);
   const { data: created, error } = await supabase
     .from('users')
     .insert({ email, password: randomPassword })
-    .select('id, email, plan')
+    .select('id, email')
     .single();
 
   if (error || !created) throw new Error('Failed to create OAuth user');
-  return { ...created, plan: created.plan ?? 'free', isNew: true };
+  return { ...created, plan: 'free', isNew: true };
 }
 
 // ── Google OAuth ─────────────────────────────────────────────────────────────
