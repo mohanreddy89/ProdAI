@@ -35,12 +35,16 @@ export default function OnboardingPage() {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => { setHydrated(true); }, []);
 
   useEffect(() => {
+    if (!hydrated) return; // wait for AppContext to restore token from localStorage
     if (!state.token) {
       router.replace('/login');
     }
-  }, [state.token, router]);
+  }, [hydrated, state.token, router]);
 
   function loadSampleAndGo() {
     localStorage.setItem('prodai_onboarding_feedback', JSON.stringify(SAMPLE_FEEDBACK));

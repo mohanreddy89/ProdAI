@@ -109,6 +109,7 @@ export default function SignupPage() {
       const data = await authApi.signup(email, password);
       localStorage.setItem('cpm_token', data.token);
       localStorage.setItem('cpm_user', JSON.stringify(data.user));
+      localStorage.removeItem('prodai_onboarding_done'); // always show tour for new signups
       dispatch({ type: 'LOGIN', user: data.user, token: data.token });
       router.replace('/onboarding');
     } catch (err: any) {
