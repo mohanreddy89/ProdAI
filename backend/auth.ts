@@ -174,7 +174,7 @@ router.get('/me', authenticateToken, async (req: AuthRequest, res: Response) => 
   try {
     const { data: user, error } = await supabase
       .from('users')
-      .select('id, email, plan, created_at')
+      .select('id, email, plan, created_at, pro_expires_at')
       .eq('id', req.userId!)
       .single();
 
@@ -182,7 +182,22 @@ router.get('/me', authenticateToken, async (req: AuthRequest, res: Response) => 
       return res.status(404).json({ error: 'User not found' });
     }
 
-    return res.json({ user: { id: user.id, email: user.email, plan: user.plan ?? 'free', createdAt: user.created_at } });
+    let plan = user.plan ?? 'free';
+    // Auto-downgrade if one-time Pro access has expired
+    if (plan === 'pro' && user.pro_expires_at && new Date(user.pro_expires_at) < new Date()) {
+      plan = 'free';
+      await supabase.from('users').update({ plan: 'free' }).eq('id', user.id);
+    }
+
+    return res.json({
+      user: {
+        id: user.id,
+        email: user.email,
+        plan,
+        createdAt: user.created_at,
+        proExpiresAt: plan === 'pro' ? user.pro_expires_at : null,
+      },
+    });
   } catch (error) {
     console.error('Get profile error:', error);
     return res.status(500).json({ error: 'Internal server error' });

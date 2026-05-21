@@ -241,7 +241,7 @@ router.post('/order', authenticateToken, async (req: AuthRequest, res: Response)
       method: 'POST',
       headers: { Authorization: rzpAuth(), 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        amount:   100, // ₹1 in paise — TEST, change back to 179900 before going live
+        amount:   179900, // ₹1,799 in paise
         currency: 'INR',
         notes:    { user_id: userId, email: user.email },
       }),
@@ -288,8 +288,9 @@ router.post('/verify-order', authenticateToken, async (req: AuthRequest, res: Re
       return res.status(400).json({ error: 'Payment signature verification failed' });
     }
 
-    await supabase.from('users').update({ plan: 'pro' }).eq('id', userId);
-    log('INFO', 'rzp_order_upgraded_to_pro', { userId, razorpay_payment_id });
+    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    await supabase.from('users').update({ plan: 'pro', pro_expires_at: expiresAt }).eq('id', userId);
+    log('INFO', 'rzp_order_upgraded_to_pro', { userId, razorpay_payment_id, expiresAt });
 
     const { data: u } = await supabase.from('users').select('email').eq('id', userId).single();
     if (u?.email) sendProWelcomeEmail(u.email).catch((err) => console.error('[EMAIL] Pro welcome email failed:', err?.message));

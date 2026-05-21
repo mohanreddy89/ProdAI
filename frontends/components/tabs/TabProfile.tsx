@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/contexts/AppContext';
-import { userApi, paymentsApi } from '@/lib/api';
+import { userApi } from '@/lib/api';
 import { usePlan } from '@/hooks/usePlan';
 import { JiraConnect } from '@/components/JiraConnect';
 
@@ -190,31 +190,18 @@ export default function TabProfile() {
   const { state, dispatch } = useApp();
   const { isPro } = usePlan();
   const router = useRouter();
-  const [cancelLoading, setCancelLoading] = useState(false);
-  const [cancelDone,    setCancelDone]    = useState(false);
-
-  async function handleCancelSubscription() {
-    if (!window.confirm('Are you sure you want to cancel? Your Pro access continues until the end of the current billing period.')) return;
-    setCancelLoading(true);
-    try {
-      const { message } = await paymentsApi.cancelSubscription();
-      setCancelDone(true);
-      alert(message);
-    } catch (e: any) {
-      alert(e.message || 'Could not cancel subscription. Please try again or email support@tryprodai.com');
-    } finally {
-      setCancelLoading(false);
-    }
-  }
-
   const email = state.user?.email || '';
   const initials = email.slice(0, 2).toUpperCase() || 'PM';
 
-  // Profile data (createdAt comes from backend)
-  const [createdAt, setCreatedAt] = useState<string | null>(null);
+  // Profile data (createdAt + proExpiresAt come from backend)
+  const [createdAt,     setCreatedAt]     = useState<string | null>(null);
+  const [proExpiresAt,  setProExpiresAt]  = useState<string | null>(null);
   useEffect(() => {
     userApi.getProfile()
-      .then(res => setCreatedAt(res.user.createdAt))
+      .then(res => {
+        setCreatedAt(res.user.createdAt);
+        setProExpiresAt((res.user as any).proExpiresAt ?? null);
+      })
       .catch(() => {});
   }, []);
 
@@ -314,37 +301,20 @@ export default function TabProfile() {
       {/* Billing (Pro only) */}
       {isPro && (
         <Card title="Billing">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 14 }}>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                <span style={{
-                  fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase',
-                  background: 'rgba(91,76,245,0.15)', color: 'var(--accent)',
-                  border: '1px solid rgba(91,76,245,0.3)', borderRadius: 99, padding: '2px 10px',
-                }}>
-                  Pro Plan
-                </span>
-                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>₹1,799 / month</span>
-              </div>
-              <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                {cancelDone ? 'Cancellation scheduled — access continues until end of billing period.' : 'Your Pro access is active. Cancel anytime below.'}
-              </div>
-            </div>
-            {!cancelDone && (
-              <button
-                onClick={handleCancelSubscription}
-                disabled={cancelLoading}
-                style={{
-                  padding: '9px 20px', borderRadius: 8, border: '1px solid rgba(220,38,38,0.3)',
-                  fontSize: 13, fontWeight: 600, cursor: cancelLoading ? 'not-allowed' : 'pointer',
-                  background: 'transparent', color: 'var(--red, #dc2626)',
-                  opacity: cancelLoading ? 0.7 : 1, fontFamily: 'var(--font-body)',
-                  whiteSpace: 'nowrap', flexShrink: 0,
-                }}
-              >
-                {cancelLoading ? 'Cancelling…' : 'Cancel Subscription'}
-              </button>
-            )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+            <span style={{
+              fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase',
+              background: 'rgba(91,76,245,0.15)', color: 'var(--accent)',
+              border: '1px solid rgba(91,76,245,0.3)', borderRadius: 99, padding: '2px 10px',
+            }}>
+              Pro Plan
+            </span>
+            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>₹1,799 · one-time access</span>
+          </div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+            {proExpiresAt
+              ? `Access expires on ${new Date(proExpiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}. Renew anytime to continue Pro access.`
+              : 'Your Pro access is active.'}
           </div>
         </Card>
       )}
