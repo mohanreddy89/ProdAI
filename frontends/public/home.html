@@ -1269,31 +1269,6 @@
 </section>
 
 
-<!-- ═══════════════════════════════════════════
-     STATS
-═══════════════════════════════════════════ -->
-<section class="stats-section">
-  <div class="container">
-    <div class="stats-grid">
-      <div class="stat-item reveal">
-        <div class="stat-number"><span class="counter" data-target="12000" data-suffix="+" data-prefix="">0</span></div>
-        <div class="stat-label">PMs using ProdAI<br>every week</div>
-      </div>
-      <div class="stat-item reveal d1">
-        <div class="stat-number"><span class="counter" data-target="94" data-suffix="%" data-prefix="">0</span><span class="accent"> faster</span></div>
-        <div class="stat-label">Roadmap creation<br>vs. manual process</div>
-      </div>
-      <div class="stat-item reveal d2">
-        <div class="stat-number"><span class="accent">$</span><span class="counter" data-target="4.2" data-suffix="M" data-prefix="">0</span></div>
-        <div class="stat-label">In PM time saved<br>per month industry-wide</div>
-      </div>
-      <div class="stat-item reveal d3">
-        <div class="stat-number"><span class="counter" data-target="4.9" data-suffix="" data-prefix="">0</span><span class="accent">★</span></div>
-        <div class="stat-label">Average rating across<br>G2, Product Hunt & Capterra</div>
-      </div>
-    </div>
-  </div>
-</section>
 
 <!-- ═══════════════════════════════════════════
      HOW IT WORKS
@@ -1577,34 +1552,26 @@
       <p class="section-sub reveal d2" style="margin-bottom:0;">Start free. Upgrade when you're ready. No surprise bills.</p>
     </div>
 
-    <div class="pricing-toggle-wrap reveal">
-      <span class="toggle-label active" id="lbl-annual">Annual</span>
-      <div class="toggle-pill" id="billing-toggle">
-        <div class="toggle-pill-knob"></div>
-      </div>
-      <span class="toggle-label" id="lbl-monthly">Monthly</span>
-      <span class="save-badge">Save 25%</span>
-    </div>
-
-    <div class="pricing-grid">
+    <div class="pricing-grid" style="justify-content:center;">
       <!-- FREE -->
       <div class="pcard reveal">
         <div class="pcard-tier">Starter</div>
         <div class="pcard-price">
-          <span class="price-annual"><sup>$</sup>0</span>
-          <span class="price-monthly"><sup>$</sup>0</span>
+          <span>Free</span>
         </div>
-        <div class="pcard-period">forever free</div>
-        <div class="pcard-desc">Perfect for solo PMs exploring AI-assisted product work.</div>
+        <div class="pcard-period">forever free · no card required</div>
+        <div class="pcard-desc">Perfect for trying ProdAI. No credit card required.</div>
         <div class="pcard-divider"></div>
         <div class="pcard-feats">
-          <div class="pcard-feat"><div class="pcard-check">✓</div><span>5 analyses per month</span></div>
-          <div class="pcard-feat"><div class="pcard-check">✓</div><span>1 PRD generation</span></div>
-          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Basic roadmap view</span></div>
-          <div class="pcard-feat"><div class="pcard-check">✓</div><span>CSV & Jira import</span></div>
-          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Community support</span></div>
+          <div class="pcard-feat"><div class="pcard-check">✓</div><span>10 feedback items per analysis</span></div>
+          <div class="pcard-feat"><div class="pcard-check">✓</div><span>5 AI queries per day</span></div>
+          <div class="pcard-feat"><div class="pcard-check">✓</div><span>1 saved analysis</span></div>
+          <div class="pcard-feat"><div class="pcard-check">✓</div><span>RICE-scored recommendations</span></div>
+          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Basic roadmap (Now/Next/Later)</span></div>
+          <div class="pcard-feat"><div class="pcard-check">✓</div><span>PRD generation</span></div>
+          <div class="pcard-feat"><div class="pcard-check">✓</div><span>5 dev tickets preview</span></div>
         </div>
-        <a href="#" class="btn btn-outline pcard-cta" onclick="showToast('Creating your free account…'); return false;">Get started free</a>
+        <a href="/signup" class="btn btn-outline pcard-cta">Get started free</a>
       </div>
 
       <!-- PRO — featured -->
@@ -1612,43 +1579,25 @@
         <div class="pcard-badge">Most popular</div>
         <div class="pcard-tier">Pro</div>
         <div class="pcard-price">
-          <span class="price-annual"><sup>$</sup>29</span>
-          <span class="price-monthly"><sup>$</sup>39</span>
+          <span><sup>₹</sup>1,799</span>
         </div>
-        <div class="pcard-period">per seat / month</div>
-        <div class="pcard-desc">For PMs who ship fast and want every AI feature unlocked.</div>
+        <div class="pcard-period">/month · cancel anytime</div>
+        <div class="pcard-desc">For product managers who want every feature unlocked.</div>
         <div class="pcard-divider"></div>
         <div class="pcard-feats">
-          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Unlimited analyses</span></div>
-          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Unlimited PRD generation</span></div>
-          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Dev ticket generation</span></div>
-          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Ask AI (chat interface)</span></div>
-          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Shareable read-only links</span></div>
-          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Jira & Notion export</span></div>
-          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Priority email support</span></div>
+          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Unlimited feedback & analysis</span></div>
+          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Unlimited AI analyses per day</span></div>
+          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Unlimited saved analyses</span></div>
+          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Full AI-inferred KPIs in PRD</span></div>
+          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Push tickets directly to Jira</span></div>
+          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Roadmap export & sharing</span></div>
+          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Dev handoff documents</span></div>
+          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Outcome & KPI tracking</span></div>
+          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Shareable analysis links</span></div>
+          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Unlimited Ask AI (500/mo soft cap)</span></div>
+          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Priority support</span></div>
         </div>
-        <a href="#" class="btn btn-primary pcard-cta" onclick="showToast('Starting your Pro trial…'); return false;">Start 14-day free trial</a>
-      </div>
-
-      <!-- TEAM -->
-      <div class="pcard reveal d2">
-        <div class="pcard-tier">Team</div>
-        <div class="pcard-price">
-          <span class="price-annual"><sup>$</sup>79</span>
-          <span class="price-monthly"><sup>$</sup>99</span>
-        </div>
-        <div class="pcard-period">per team / month (up to 10)</div>
-        <div class="pcard-desc">For full product orgs that need collaboration and admin controls.</div>
-        <div class="pcard-divider"></div>
-        <div class="pcard-feats">
-          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Everything in Pro</span></div>
-          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Up to 10 team seats</span></div>
-          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Shared workspace</span></div>
-          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Admin controls & SSO</span></div>
-          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Custom AI instructions</span></div>
-          <div class="pcard-feat"><div class="pcard-check">✓</div><span>Dedicated Slack support</span></div>
-        </div>
-        <a href="#" class="btn btn-outline pcard-cta" onclick="showToast('Contacting sales team…'); return false;">Talk to sales</a>
+        <a href="/signup" class="btn btn-primary pcard-cta">Upgrade to Pro →</a>
       </div>
     </div>
   </div>
@@ -1897,20 +1846,6 @@ document.querySelectorAll('.faq-q').forEach(btn => {
   });
 });
 
-/* ─── Pricing toggle (annual ↔ monthly) ─── */
-const billingToggle = document.getElementById('billing-toggle');
-const lblAnnual  = document.getElementById('lbl-annual');
-const lblMonthly = document.getElementById('lbl-monthly');
-let isAnnual = true;
-billingToggle.addEventListener('click', () => {
-  isAnnual = !isAnnual;
-  billingToggle.classList.toggle('monthly', !isAnnual);
-  document.body.classList.toggle('annual', isAnnual);
-  lblAnnual.classList.toggle('active', isAnnual);
-  lblMonthly.classList.toggle('active', !isAnnual);
-});
-// Set annual by default
-document.body.classList.add('annual');
 
 /* ─── Toast ─── */
 const toast    = document.getElementById('toast');
