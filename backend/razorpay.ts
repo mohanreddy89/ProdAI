@@ -241,7 +241,7 @@ router.post('/order', authenticateToken, async (req: AuthRequest, res: Response)
       method: 'POST',
       headers: { Authorization: rzpAuth(), 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        amount:   179900, // ₹1,799 in paise
+        amount:   100, // ₹1 in paise — TEST, change back to 179900 before going live
         currency: 'INR',
         notes:    { user_id: userId, email: user.email },
       }),

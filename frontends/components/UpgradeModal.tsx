@@ -61,10 +61,10 @@ export default function UpgradeModal({ feature, onClose }: Props) {
       const rzp = new (window as any).Razorpay({
         key:      keyId,
         order_id: orderId,
-        amount:   179900,
+        amount:   100,
         currency: 'INR',
         name:            'ProdAI',
-        description:     'Pro Plan · ₹1,799/month',
+        description:     'Pro Plan · ₹1 (TEST)',
         prefill:         { email: state.user?.email ?? '' },
         theme:           { color: '#5B4CF5' },
         modal: {
@@ -122,7 +122,7 @@ export default function UpgradeModal({ feature, onClose }: Props) {
     ? 'Verifying payment…'
     : status === 'preparing'
     ? 'Opening checkout…'
-    : 'Upgrade to Pro — ₹1,799/month';
+    : 'Upgrade to Pro — ₹1 (TEST)';
 
   return (
     <div
@@ -185,8 +185,8 @@ export default function UpgradeModal({ feature, onClose }: Props) {
             borderRadius: 12, padding: '14px 18px', marginBottom: 20,
             display: 'flex', alignItems: 'baseline', gap: 8,
           }}>
-            <span style={{ fontSize: 32, fontWeight: 800, color: '#fff', letterSpacing: '-1px', lineHeight: 1 }}>₹1,799</span>
-            <span style={{ fontSize: 14, color: 'rgba(255,255,255,0.45)', fontWeight: 500 }}>/month · cancel anytime</span>
+            <span style={{ fontSize: 32, fontWeight: 800, color: '#fff', letterSpacing: '-1px', lineHeight: 1 }}>₹1</span>
+            <span style={{ fontSize: 14, color: 'rgba(255,255,255,0.45)', fontWeight: 500 }}>(TEST — will be ₹1,799/month)</span>
           </div>
 
           {/* Feature grid */}
