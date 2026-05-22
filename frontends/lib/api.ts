@@ -97,12 +97,12 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 // ── Auth ────────────────────────────────────────────────────────────
 export const authApi = {
   login: (email: string, password: string) =>
-    request<{ token: string; user: { id: string; email: string } }>('/auth/login', {
+    request<{ token: string; refreshToken: string; user: { id: string; email: string } }>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     }),
   signup: (email: string, password: string) =>
-    request<{ token: string; user: { id: string; email: string } }>('/auth/signup', {
+    request<{ token: string; refreshToken: string; user: { id: string; email: string } }>('/auth/signup', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     }),
