@@ -144,6 +144,7 @@ function LoginPageInner() {
     try {
       const data = await authApi.login(email, password);
       localStorage.setItem('cpm_token', data.token);
+      if (data.refreshToken) localStorage.setItem('cpm_refresh_token', data.refreshToken);
       localStorage.setItem('cpm_user', JSON.stringify(data.user));
       dispatch({ type: 'LOGIN', user: data.user, token: data.token });
       router.replace('/dashboard');

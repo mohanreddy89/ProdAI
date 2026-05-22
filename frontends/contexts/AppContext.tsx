@@ -195,24 +195,36 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // On mount: restore auth + work-in-progress session from localStorage
   useEffect(() => {
-    // Auth — validate JWT expiry before restoring to avoid a 401 → redirect loop
-    const token   = localStorage.getItem('cpm_token');
-    const userStr = localStorage.getItem('cpm_user');
-    if (token && userStr) {
-      let expired = true;
-      try {
-        const payload = JSON.parse(atob(token.split('.')[1]));
-        expired = typeof payload.exp === 'number' && payload.exp * 1000 < Date.now();
-      } catch { /* malformed token — treat as expired */ }
+    // Auth — check refresh token expiry (access token is short-lived, refresh token is the source of truth)
+    const token        = localStorage.getItem('cpm_token');
+    const refreshToken = localStorage.getItem('cpm_refresh_token');
+    const userStr      = localStorage.getItem('cpm_user');
 
-      if (expired) {
+    if (userStr && (refreshToken || token)) {
+      let refreshExpired = true;
+      if (refreshToken) {
+        try {
+          const payload = JSON.parse(atob(refreshToken.split('.')[1]));
+          refreshExpired = typeof payload.exp === 'number' && payload.exp * 1000 < Date.now();
+        } catch { /* malformed — treat as expired */ }
+      } else if (token) {
+        // Legacy: only access token present, check its expiry
+        try {
+          const payload = JSON.parse(atob(token.split('.')[1]));
+          refreshExpired = typeof payload.exp === 'number' && payload.exp * 1000 < Date.now();
+        } catch { /* malformed */ }
+      }
+
+      if (refreshExpired) {
         localStorage.removeItem('cpm_token');
+        localStorage.removeItem('cpm_refresh_token');
         localStorage.removeItem('cpm_user');
       } else {
         try {
-          dispatch({ type: 'LOGIN', user: JSON.parse(userStr), token });
+          dispatch({ type: 'LOGIN', user: JSON.parse(userStr), token: token || '' });
         } catch {
           localStorage.removeItem('cpm_token');
+          localStorage.removeItem('cpm_refresh_token');
           localStorage.removeItem('cpm_user');
         }
       }

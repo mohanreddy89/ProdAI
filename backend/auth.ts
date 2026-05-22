@@ -54,15 +54,14 @@ router.post('/signup', async (req: Request, res: Response) => {
       return res.status(500).json({ error: error?.message || 'Failed to create account. Please try again.' });
     }
 
-    const secret = process.env.JWT_SECRET;
-    if (!secret) return res.status(500).json({ error: 'JWT_SECRET not configured' });
-    const token = jwt.sign({ userId: user.id }, secret, { expiresIn: '30d' });
+    const { accessToken, refreshToken } = issueTokens(user.id);
 
     log('INFO', 'user_signup', { userId: user.id });
     sendWelcomeEmail(user.email).catch((err) => console.error('[EMAIL] Welcome email failed:', err?.message));
     return res.status(201).json({
       message: 'Account created successfully',
-      token,
+      token: accessToken,
+      refreshToken,
       user: { id: user.id, email: user.email, plan: 'free' },
     });
   } catch (error) {
@@ -95,13 +94,12 @@ router.post('/login', async (req: Request, res: Response) => {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
-    const secret = process.env.JWT_SECRET;
-    if (!secret) return res.status(500).json({ error: 'JWT_SECRET not configured' });
-    const token = jwt.sign({ userId: user.id }, secret, { expiresIn: '30d' });
+    const { accessToken, refreshToken } = issueTokens(user.id);
 
     return res.status(200).json({
       message: 'Login successful',
-      token,
+      token: accessToken,
+      refreshToken,
       user: { id: user.id, email: user.email, plan: 'free' },
     });
   } catch (error) {
@@ -261,13 +259,31 @@ router.delete('/me', authenticateToken, async (req: AuthRequest, res: Response) 
   }
 });
 
-// ── OAuth helpers ────────────────────────────────────────────────────────────
+// ── Token helpers ─────────────────────────────────────────────────────────────
 
-function issueJwt(userId: string): string {
+function issueTokens(userId: string): { accessToken: string; refreshToken: string } {
   const secret = process.env.JWT_SECRET;
   if (!secret) throw new Error('JWT_SECRET not configured');
-  return jwt.sign({ userId }, secret, { expiresIn: '30d' });
+  const accessToken  = jwt.sign({ userId },               secret, { expiresIn: '30m' });
+  const refreshToken = jwt.sign({ userId, type: 'refresh' }, secret, { expiresIn: '90d' });
+  return { accessToken, refreshToken };
 }
+
+// POST /auth/refresh — silent token renewal; no user interaction needed
+router.post('/refresh', async (req: Request, res: Response) => {
+  const { refreshToken } = req.body;
+  if (!refreshToken) return res.status(400).json({ error: 'Refresh token required' });
+  const secret = process.env.JWT_SECRET;
+  if (!secret) return res.status(500).json({ error: 'JWT_SECRET not configured' });
+  try {
+    const payload = jwt.verify(refreshToken, secret) as any;
+    if (payload?.type !== 'refresh') return res.status(401).json({ error: 'Invalid token type' });
+    const { accessToken, refreshToken: newRefresh } = issueTokens(payload.userId);
+    return res.json({ token: accessToken, refreshToken: newRefresh });
+  } catch {
+    return res.status(401).json({ error: 'Refresh token expired. Please sign in again.' });
+  }
+});
 
 async function findOrCreateOAuthUser(email: string): Promise<{ id: string; email: string; plan: string; isNew: boolean }> {
   const { data: existing } = await supabase
@@ -358,9 +374,9 @@ router.get('/google/callback', async (req: Request, res: Response) => {
 
     const user = await findOrCreateOAuthUser(userInfo.email);
     if (user.isNew) sendWelcomeEmail(user.email).catch(() => {});
-    const token = issueJwt(user.id);
+    const { accessToken, refreshToken } = issueTokens(user.id);
 
-    return res.redirect(`${frontendUrl}/auth/callback?token=${encodeURIComponent(token)}&email=${encodeURIComponent(user.email)}&id=${encodeURIComponent(user.id)}&plan=${encodeURIComponent(user.plan)}`);
+    return res.redirect(`${frontendUrl}/auth/callback?token=${encodeURIComponent(accessToken)}&refreshToken=${encodeURIComponent(refreshToken)}&email=${encodeURIComponent(user.email)}&id=${encodeURIComponent(user.id)}&plan=${encodeURIComponent(user.plan)}`);
   } catch (err) {
     console.error('Google OAuth callback error:', err);
     return res.redirect(`${frontendUrl}/login?error=oauth_failed`);
@@ -433,9 +449,9 @@ router.get('/slack/callback', async (req: Request, res: Response) => {
 
     const user = await findOrCreateOAuthUser(email);
     if (user.isNew) sendWelcomeEmail(user.email).catch(() => {});
-    const token = issueJwt(user.id);
+    const { accessToken, refreshToken } = issueTokens(user.id);
 
-    return res.redirect(`${frontendUrl}/auth/callback?token=${encodeURIComponent(token)}&email=${encodeURIComponent(user.email)}&id=${encodeURIComponent(user.id)}&plan=${encodeURIComponent(user.plan)}`);
+    return res.redirect(`${frontendUrl}/auth/callback?token=${encodeURIComponent(accessToken)}&refreshToken=${encodeURIComponent(refreshToken)}&email=${encodeURIComponent(user.email)}&id=${encodeURIComponent(user.id)}&plan=${encodeURIComponent(user.plan)}`);
   } catch (err) {
     console.error('Slack OAuth callback error:', err);
     return res.redirect(`${frontendUrl}/login?error=oauth_failed`);

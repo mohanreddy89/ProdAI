@@ -13,6 +13,41 @@ function authHeaders(): HeadersInit {
   };
 }
 
+// ── Silent token refresh ──────────────────────────────────────────────────────
+let _refreshing: Promise<boolean> | null = null;
+
+async function tryRefresh(): Promise<boolean> {
+  if (_refreshing) return _refreshing;
+  _refreshing = (async () => {
+    try {
+      const refreshToken = localStorage.getItem('cpm_refresh_token');
+      if (!refreshToken) return false;
+      const res = await fetch(`${BACKEND}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+      });
+      if (!res.ok) return false;
+      const data = await res.json();
+      if (!data.token) return false;
+      localStorage.setItem('cpm_token', data.token);
+      if (data.refreshToken) localStorage.setItem('cpm_refresh_token', data.refreshToken);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      _refreshing = null;
+    }
+  })();
+  return _refreshing;
+}
+
+function clearSession() {
+  localStorage.removeItem('cpm_token');
+  localStorage.removeItem('cpm_refresh_token');
+  localStorage.removeItem('cpm_user');
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   let res: Response;
   try {
@@ -24,6 +59,29 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     throw new Error('Cannot reach the server. Make sure the backend is running on port 3001.');
   }
 
+  // On 401, silently refresh the access token and retry once
+  if (res.status === 401 && typeof window !== 'undefined') {
+    const refreshed = await tryRefresh();
+    if (refreshed) {
+      try {
+        res = await fetch(`${BACKEND}${path}`, {
+          ...options,
+          headers: { ...authHeaders(), ...(options.headers || {}) },
+        });
+      } catch {
+        throw new Error('Cannot reach the server. Make sure the backend is running on port 3001.');
+      }
+    }
+
+    if (res.status === 401) {
+      clearSession();
+      const currentPath = window.location.pathname;
+      if (currentPath !== '/login' && currentPath !== '/signup') {
+        window.location.href = '/login?reason=session_expired';
+      }
+    }
+  }
+
   const contentType = res.headers.get('content-type') ?? '';
   if (!contentType.includes('application/json')) {
     throw new Error(`Server error (${res.status}). Backend may be down or restarting — please try again.`);
@@ -31,16 +89,6 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   const data = await res.json();
   if (!res.ok) {
-    if (res.status === 401) {
-      if (typeof window !== 'undefined') {
-        localStorage.removeItem('cpm_token');
-        localStorage.removeItem('cpm_user');
-        const path = window.location.pathname;
-        if (path !== '/login' && path !== '/signup') {
-          window.location.href = '/login?reason=session_expired';
-        }
-      }
-    }
     throw new Error(data.error || `Request failed: ${res.status}`);
   }
   return data as T;

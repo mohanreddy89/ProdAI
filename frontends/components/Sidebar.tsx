@@ -147,6 +147,7 @@ export default function Sidebar({ highlightTab }: { highlightTab?: number | null
 
   function logout() {
     localStorage.removeItem('cpm_token');
+    localStorage.removeItem('cpm_refresh_token');
     localStorage.removeItem('cpm_user');
     dispatch({ type: 'LOGOUT' });
     router.replace('/login');

@@ -108,6 +108,7 @@ export default function SignupPage() {
     try {
       const data = await authApi.signup(email, password);
       localStorage.setItem('cpm_token', data.token);
+      if (data.refreshToken) localStorage.setItem('cpm_refresh_token', data.refreshToken);
       localStorage.setItem('cpm_user', JSON.stringify(data.user));
       localStorage.removeItem('prodai_onboarding_done');
       localStorage.removeItem('prodai_tour_done'); // always show tour for new signups

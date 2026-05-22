@@ -10,10 +10,11 @@ function OAuthCallbackHandler() {
   const { dispatch } = useApp();
 
   useEffect(() => {
-    const token = searchParams.get('token');
-    const email = searchParams.get('email');
-    const id = searchParams.get('id');
-    const error = searchParams.get('error');
+    const token        = searchParams.get('token');
+    const refreshToken = searchParams.get('refreshToken');
+    const email        = searchParams.get('email');
+    const id           = searchParams.get('id');
+    const error        = searchParams.get('error');
 
     if (error || !token || !email || !id) {
       const msg = error === 'oauth_not_configured'
@@ -26,6 +27,7 @@ function OAuthCallbackHandler() {
     }
 
     localStorage.setItem('cpm_token', token);
+    if (refreshToken) localStorage.setItem('cpm_refresh_token', refreshToken);
     const user = { id, email };
     localStorage.setItem('cpm_user', JSON.stringify(user));
     dispatch({ type: 'LOGIN', user, token });

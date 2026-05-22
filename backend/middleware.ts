@@ -17,7 +17,10 @@ export function authenticateToken(req: AuthRequest, res: Response, next: NextFun
   if (!secret) return res.status(500).json({ error: 'JWT_SECRET not configured' });
   jwt.verify(token, secret, (err: any, decoded: any) => {
     if (err) {
-      return res.status(403).json({ error: 'Invalid or expired token' });
+      return res.status(401).json({ error: 'Invalid or expired token' });
+    }
+    if (decoded?.type === 'refresh') {
+      return res.status(401).json({ error: 'Invalid token type' });
     }
     req.userId = decoded.userId;
     next();

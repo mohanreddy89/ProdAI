@@ -250,6 +250,7 @@ export default function TabProfile() {
     try {
       await userApi.deleteAccount();
       localStorage.removeItem('cpm_token');
+      localStorage.removeItem('cpm_refresh_token');
       localStorage.removeItem('cpm_user');
       dispatch({ type: 'LOGOUT' });
       router.replace('/login');
