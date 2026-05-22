@@ -114,7 +114,7 @@ const NAV_GROUPS = [
     label: 'Outputs',
     items: [
       { id: 5,  Icon: Icon.Spec,      label: 'Spec' },
-      { id: 6,  Icon: Icon.Handoff,   label: 'Handoff' },
+      { id: 6,  Icon: Icon.Handoff,   label: 'Agent Handoff' },
     ],
   },
   {
