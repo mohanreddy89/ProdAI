@@ -1317,11 +1317,11 @@
     <div class="text-center" style="margin-bottom:2.5rem;">
       <div class="eyebrow-badge reveal">🔁 The full loop</div>
       <h2 class="section-headline reveal d1">ProdAI owns every step</h2>
-      <p class="section-sub reveal d2">From raw customer noise to a coding agent picking up the ticket — nothing falls through the cracks.</p>
+      <p class="section-sub reveal d2" style="text-align:left;">From raw customer noise to a coding agent picking up the ticket — nothing falls through the cracks.</p>
     </div>
     <div class="loop-diagram reveal" style="
       display:flex; align-items:center; justify-content:center;
-      flex-wrap:wrap; gap:0; max-width:900px; margin:0 auto 16px;
+      flex-wrap:nowrap; gap:0; max-width:100%; overflow-x:auto; margin:0 auto 20px;
     ">
       <div class="loop-step" style="display:flex;flex-direction:column;align-items:center;gap:6px;min-width:96px;">
         <div style="width:52px;height:52px;border-radius:14px;background:rgba(91,76,245,0.08);border:1.5px solid rgba(91,76,245,0.25);display:flex;align-items:center;justify-content:center;font-size:1.35rem;">📥</div>
@@ -1365,7 +1365,7 @@
         <span style="font-size:.8rem;color:var(--t2);text-align:center;line-height:1.45;">KPI tracking</span>
       </div>
     </div>
-    <p class="text-center reveal" style="font-size:.8rem;color:var(--t3);margin-top:8px;">
+    <p class="reveal" style="font-size:1rem;color:var(--t2);margin-top:12px;text-align:left;">
       Every step above is a tab inside ProdAI. Nothing leaves the product until you choose to export it.
     </p>
   </div>
@@ -1378,8 +1378,8 @@
 }
 @media (max-width: 700px) {
   .loop-arrow { display: none; }
-  .loop-diagram { gap: 12px !important; }
-  .loop-step { min-width: 80px !important; }
+  .loop-diagram { flex-wrap: wrap !important; gap: 16px !important; justify-content: flex-start !important; }
+  .loop-step { min-width: 72px !important; }
 }
 </style>
 
