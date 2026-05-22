@@ -56,7 +56,7 @@ router.post('/signup', async (req: Request, res: Response) => {
 
     const secret = process.env.JWT_SECRET;
     if (!secret) return res.status(500).json({ error: 'JWT_SECRET not configured' });
-    const token = jwt.sign({ userId: user.id }, secret, { expiresIn: '7d' });
+    const token = jwt.sign({ userId: user.id }, secret, { expiresIn: '30d' });
 
     log('INFO', 'user_signup', { userId: user.id });
     sendWelcomeEmail(user.email).catch((err) => console.error('[EMAIL] Welcome email failed:', err?.message));
@@ -97,7 +97,7 @@ router.post('/login', async (req: Request, res: Response) => {
 
     const secret = process.env.JWT_SECRET;
     if (!secret) return res.status(500).json({ error: 'JWT_SECRET not configured' });
-    const token = jwt.sign({ userId: user.id }, secret, { expiresIn: '7d' });
+    const token = jwt.sign({ userId: user.id }, secret, { expiresIn: '30d' });
 
     return res.status(200).json({
       message: 'Login successful',
@@ -266,7 +266,7 @@ router.delete('/me', authenticateToken, async (req: AuthRequest, res: Response) 
 function issueJwt(userId: string): string {
   const secret = process.env.JWT_SECRET;
   if (!secret) throw new Error('JWT_SECRET not configured');
-  return jwt.sign({ userId }, secret, { expiresIn: '7d' });
+  return jwt.sign({ userId }, secret, { expiresIn: '30d' });
 }
 
 async function findOrCreateOAuthUser(email: string): Promise<{ id: string; email: string; plan: string; isNew: boolean }> {

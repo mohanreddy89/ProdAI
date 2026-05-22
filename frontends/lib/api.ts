@@ -31,11 +31,10 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   const data = await res.json();
   if (!res.ok) {
-    if (res.status === 401 || res.status === 403) {
+    if (res.status === 401) {
       if (typeof window !== 'undefined') {
         localStorage.removeItem('cpm_token');
         localStorage.removeItem('cpm_user');
-        // Only redirect if not already on an auth page — prevents redirect loop
         const path = window.location.pathname;
         if (path !== '/login' && path !== '/signup') {
           window.location.href = '/login?reason=session_expired';
