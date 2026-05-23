@@ -12,7 +12,7 @@ export interface CerebrasOptions {
   timeoutMs?: number;
 }
 
-const DEFAULT_MODEL = 'glm-4-7';
+const DEFAULT_MODEL = 'llama3.1-8b';
 const DEFAULT_TIMEOUT_MS = 90_000;
 
 function httpsPost(
