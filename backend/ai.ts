@@ -192,7 +192,7 @@ router.post('/chat', authenticateToken, async (req: AuthRequest, res: Response) 
       return res.status(400).json({ error: 'messages array is required' });
     }
 
-    const model = 'llama3.1-8b';
+    const model = 'glm-4-7';
 
     // Cache lookup — only cache deterministic (temp=0) requests
     const key = temperature === 0 ? cacheKey(messages, model, temperature) : null;
