@@ -358,7 +358,7 @@ export function buildPRDPrompt(
   const req = requirement.length > 800 ? requirement.slice(0, 800) + '...' : requirement;
 
   return {
-    system: 'You are a senior product manager. Respond with valid JSON only. No markdown fences.',
+    system: 'You are a JSON API that outputs product requirements documents. You MUST output ONLY raw valid JSON — no markdown fences, no backticks, no explanation text before or after, no comments inside JSON. Start your response with { and end with }.',
     user: `Write a Product Requirements Document for this requirement:
 
 ${req}
