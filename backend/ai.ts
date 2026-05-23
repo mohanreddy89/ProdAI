@@ -192,7 +192,7 @@ router.post('/chat', authenticateToken, async (req: AuthRequest, res: Response) 
       return res.status(400).json({ error: 'messages array is required' });
     }
 
-    const model = 'gpt-oss-120b';
+    const model = 'zai-glm-4.7';
 
     // Cache lookup — only cache deterministic (temp=0) requests
     const key = temperature === 0 ? cacheKey(messages, model, temperature) : null;
