@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { useApp } from '@/contexts/AppContext';
 import { paymentsApi } from '@/lib/api';
 
@@ -36,11 +35,10 @@ interface Props {
 }
 
 export default function UpgradeModal({ feature, onClose }: Props) {
-  const router             = useRouter();
   const { state, dispatch } = useApp();
-  const [loading, setLoading] = useState(false);
-  const [status,  setStatus]  = useState('');   // 'preparing' | 'verifying' | ''
-  const [error,   setError]   = useState('');
+  const [loading,  setLoading]  = useState(false);
+  const [status,   setStatus]   = useState('');      // 'preparing' | 'verifying' | 'success' | ''
+  const [error,    setError]    = useState('');
 
   async function handleUpgrade() {
     setLoading(true);
@@ -48,16 +46,13 @@ export default function UpgradeModal({ feature, onClose }: Props) {
     setStatus('preparing');
 
     try {
-      // 1. Create Razorpay order on backend
       const { orderId, keyId } = await paymentsApi.createOrder();
 
-      // 2. Load Razorpay checkout SDK
       const loaded = await loadRazorpayScript();
       if (!loaded) throw new Error('Failed to load payment SDK. Check your internet connection and try again.');
 
-      setLoading(false); // Razorpay opens its own modal — reset our spinner
+      setLoading(false);
 
-      // 3. Open Razorpay checkout
       const rzp = new (window as any).Razorpay({
         key:      keyId,
         order_id: orderId,
@@ -84,7 +79,7 @@ export default function UpgradeModal({ feature, onClose }: Props) {
 
           paymentsApi.verifyOrder(response)
             .then(() => {
-              // Optimistic plan update so gates unlock immediately
+              // Unlock gates immediately for this session
               try {
                 const raw = localStorage.getItem('cpm_user');
                 if (raw) {
@@ -94,7 +89,11 @@ export default function UpgradeModal({ feature, onClose }: Props) {
                   dispatch({ type: 'UPDATE_USER', user: updated });
                 }
               } catch {}
-              router.push('/upgrade/success');
+
+              // Show inline success state, then close modal — user stays on current page
+              setLoading(false);
+              setStatus('success');
+              setTimeout(() => onClose(), 2500);
             })
             .catch((e: any) => {
               setError(e.message || 'Payment received but verification failed. Please contact support@tryprodai.com');
@@ -128,12 +127,11 @@ export default function UpgradeModal({ feature, onClose }: Props) {
     <div
       style={{
         position: 'fixed', inset: 0, zIndex: 1000,
-        background: 'rgba(0,0,0,0.62)',
-        backdropFilter: 'blur(6px)',
+        background: 'rgba(0,0,0,0.55)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         padding: 24, fontFamily: 'var(--font-body)',
       }}
-      onClick={onClose}
+      onClick={status === 'success' ? undefined : onClose}
     >
       <div
         style={{
@@ -149,105 +147,139 @@ export default function UpgradeModal({ feature, onClose }: Props) {
         <div style={{ height: 4, background: 'linear-gradient(90deg, #5B4CF5, #7C70F7, #818CF8)' }} />
 
         <div style={{ padding: '24px 28px 28px' }}>
-          {/* Header */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
-            <div>
+
+          {/* ── Success state ── */}
+          {status === 'success' ? (
+            <div style={{ textAlign: 'center', padding: '16px 0 8px' }}>
+              <div style={{
+                width: 60, height: 60, borderRadius: '50%',
+                background: 'rgba(5,150,105,0.15)', border: '1.5px solid rgba(5,150,105,0.4)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                margin: '0 auto 18px',
+              }}>
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#00e5a0" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="20 6 9 17 4 12"/>
+                </svg>
+              </div>
               <div style={{
                 display: 'inline-flex', alignItems: 'center', gap: 6,
                 background: 'rgba(91,76,245,0.2)', border: '1px solid rgba(91,76,245,0.4)',
-                borderRadius: 99, padding: '3px 12px', marginBottom: 10,
-                fontSize: 11, fontWeight: 700, color: '#818CF8',
-                letterSpacing: '0.07em', textTransform: 'uppercase',
+                borderRadius: 99, padding: '3px 14px', marginBottom: 14,
+                fontSize: 11, fontWeight: 700, color: '#818CF8', letterSpacing: '0.07em', textTransform: 'uppercase',
               }}>
-                Pro Plan
+                Pro Plan Active
               </div>
-              <h2 style={{ color: '#fff', fontSize: 19, fontWeight: 800, letterSpacing: '-0.3px', marginBottom: 6 }}>
-                Unlock {feature}
+              <h2 style={{ color: '#fff', fontSize: 20, fontWeight: 800, letterSpacing: '-0.3px', marginBottom: 8 }}>
+                Welcome to Pro!
               </h2>
-              <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13.5, lineHeight: 1.6 }}>
-                Upgrade to Pro for unlimited access to every ProdAI feature.
+              <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13.5, lineHeight: 1.7 }}>
+                All Pro features are now unlocked. Returning you to where you left off…
               </p>
             </div>
-            <button
-              onClick={onClose}
-              style={{
-                background: 'none', border: 'none', color: 'rgba(255,255,255,0.35)',
-                fontSize: 22, cursor: 'pointer', padding: '0 2px', lineHeight: 1, flexShrink: 0,
-              }}
-              onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = 'rgba(255,255,255,0.7)'; }}
-              onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = 'rgba(255,255,255,0.35)'; }}
-            >×</button>
-          </div>
-
-          {/* Price */}
-          <div style={{
-            background: 'rgba(91,76,245,0.12)', border: '1px solid rgba(91,76,245,0.25)',
-            borderRadius: 12, padding: '14px 18px', marginBottom: 20,
-            display: 'flex', alignItems: 'baseline', gap: 8,
-          }}>
-            <span style={{ fontSize: 32, fontWeight: 800, color: '#fff', letterSpacing: '-1px', lineHeight: 1 }}>₹1,799</span>
-            <span style={{ fontSize: 14, color: 'rgba(255,255,255,0.45)', fontWeight: 500 }}>/month · cancel anytime</span>
-          </div>
-
-          {/* Feature grid */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 16px', marginBottom: 24 }}>
-            {PRO_FEATURES.map(f => (
-              <div key={f.label} style={{
-                display: 'flex', alignItems: 'flex-start', gap: 7,
-                fontSize: 12, color: 'rgba(255,255,255,0.62)', lineHeight: 1.4,
-              }}>
-                <span style={{ fontSize: 13, flexShrink: 0, marginTop: 1 }}>{f.icon}</span>
-                {f.label}
+          ) : (
+            <>
+              {/* Header */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
+                <div>
+                  <div style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 6,
+                    background: 'rgba(91,76,245,0.2)', border: '1px solid rgba(91,76,245,0.4)',
+                    borderRadius: 99, padding: '3px 12px', marginBottom: 10,
+                    fontSize: 11, fontWeight: 700, color: '#818CF8',
+                    letterSpacing: '0.07em', textTransform: 'uppercase',
+                  }}>
+                    Pro Plan
+                  </div>
+                  <h2 style={{ color: '#fff', fontSize: 19, fontWeight: 800, letterSpacing: '-0.3px', marginBottom: 6 }}>
+                    Unlock {feature}
+                  </h2>
+                  <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13.5, lineHeight: 1.6 }}>
+                    Upgrade to Pro for unlimited access to every ProdAI feature.
+                  </p>
+                </div>
+                <button
+                  onClick={onClose}
+                  style={{
+                    background: 'none', border: 'none', color: 'rgba(255,255,255,0.35)',
+                    fontSize: 22, cursor: 'pointer', padding: '0 2px', lineHeight: 1, flexShrink: 0,
+                  }}
+                  onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = 'rgba(255,255,255,0.7)'; }}
+                  onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = 'rgba(255,255,255,0.35)'; }}
+                >×</button>
               </div>
-            ))}
-          </div>
 
-          {error && (
-            <div style={{
-              marginBottom: 12, padding: '9px 13px', borderRadius: 8,
-              background: 'rgba(255,71,87,0.1)', border: '1px solid rgba(255,71,87,0.3)',
-              fontSize: 12.5, color: '#ff6b7a',
-            }}>
-              {error}
-            </div>
+              {/* Price */}
+              <div style={{
+                background: 'rgba(91,76,245,0.12)', border: '1px solid rgba(91,76,245,0.25)',
+                borderRadius: 12, padding: '14px 18px', marginBottom: 20,
+                display: 'flex', alignItems: 'baseline', gap: 8,
+              }}>
+                <span style={{ fontSize: 32, fontWeight: 800, color: '#fff', letterSpacing: '-1px', lineHeight: 1 }}>₹1,799</span>
+                <span style={{ fontSize: 14, color: 'rgba(255,255,255,0.45)', fontWeight: 500 }}>/month · cancel anytime</span>
+              </div>
+
+              {/* Feature grid */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 16px', marginBottom: 24 }}>
+                {PRO_FEATURES.map(f => (
+                  <div key={f.label} style={{
+                    display: 'flex', alignItems: 'flex-start', gap: 7,
+                    fontSize: 12, color: 'rgba(255,255,255,0.62)', lineHeight: 1.4,
+                  }}>
+                    <span style={{ fontSize: 13, flexShrink: 0, marginTop: 1 }}>{f.icon}</span>
+                    {f.label}
+                  </div>
+                ))}
+              </div>
+
+              {error && (
+                <div style={{
+                  marginBottom: 12, padding: '9px 13px', borderRadius: 8,
+                  background: 'rgba(255,71,87,0.1)', border: '1px solid rgba(255,71,87,0.3)',
+                  fontSize: 12.5, color: '#ff6b7a',
+                }}>
+                  {error}
+                </div>
+              )}
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <button
+                  onClick={handleUpgrade}
+                  disabled={loading}
+                  style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                    padding: '13px 24px', borderRadius: 12, border: 'none',
+                    background: loading ? 'rgba(91,76,245,0.5)' : 'linear-gradient(135deg, #5B4CF5, #7C70F7)',
+                    color: '#fff', fontSize: 14, fontWeight: 700,
+                    cursor: loading ? 'not-allowed' : 'pointer',
+                    boxShadow: loading ? 'none' : '0 4px 16px rgba(91,76,245,0.4)',
+                    fontFamily: 'var(--font-body)', transition: 'opacity 0.15s',
+                  }}
+                >
+                  {loading ? (
+                    <>
+                      <span style={{
+                        width: 14, height: 14, border: '2px solid rgba(255,255,255,0.3)',
+                        borderTopColor: '#fff', borderRadius: '50%',
+                        animation: 'spin 0.7s linear infinite', display: 'inline-block',
+                      }} />
+                      {btnLabel}
+                    </>
+                  ) : btnLabel}
+                </button>
+                <button
+                  onClick={onClose}
+                  style={{
+                    background: 'none', border: 'none',
+                    color: 'rgba(255,255,255,0.32)', fontSize: 12.5,
+                    cursor: 'pointer', fontFamily: 'inherit', padding: '4px 0',
+                  }}
+                >
+                  Maybe later
+                </button>
+              </div>
+            </>
           )}
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <button
-              onClick={handleUpgrade}
-              disabled={loading}
-              style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                padding: '13px 24px', borderRadius: 12, border: 'none',
-                background: loading ? 'rgba(91,76,245,0.5)' : 'linear-gradient(135deg, #5B4CF5, #7C70F7)',
-                color: '#fff', fontSize: 14, fontWeight: 700,
-                cursor: loading ? 'not-allowed' : 'pointer',
-                boxShadow: loading ? 'none' : '0 4px 16px rgba(91,76,245,0.4)',
-                fontFamily: 'var(--font-body)', transition: 'opacity 0.15s',
-              }}
-            >
-              {loading ? (
-                <>
-                  <span style={{
-                    width: 14, height: 14, border: '2px solid rgba(255,255,255,0.3)',
-                    borderTopColor: '#fff', borderRadius: '50%',
-                    animation: 'spin 0.7s linear infinite', display: 'inline-block',
-                  }} />
-                  {btnLabel}
-                </>
-              ) : btnLabel}
-            </button>
-            <button
-              onClick={onClose}
-              style={{
-                background: 'none', border: 'none',
-                color: 'rgba(255,255,255,0.32)', fontSize: 12.5,
-                cursor: 'pointer', fontFamily: 'inherit', padding: '4px 0',
-              }}
-            >
-              Maybe later
-            </button>
-          </div>
         </div>
       </div>
     </div>
