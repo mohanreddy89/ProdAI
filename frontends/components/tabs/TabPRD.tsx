@@ -175,7 +175,21 @@ export default function TabPRD() {
   const prd = state.prd;
 
   async function generate() {
-    if (!requirement.trim()) return;
+    const trimmed = requirement.trim();
+    if (!trimmed) return;
+
+    const words = trimmed.split(/\s+/).filter(Boolean);
+    if (words.length < 3 || trimmed.length < 15) {
+      setError('Please enter a meaningful requirement — at least 3 words describing what you want to build.');
+      return;
+    }
+
+    // Reject obvious gibberish: if any single word exceeds 20 chars it's almost certainly not real language
+    if (words.some(w => w.length > 20)) {
+      setError('Input looks like gibberish. Please describe the feature in plain language.');
+      return;
+    }
+
     setLoading(true);
     setError('');
     try {

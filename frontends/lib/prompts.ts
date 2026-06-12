@@ -354,8 +354,8 @@ export function buildPRDPrompt(
     options.timeline      ? `Timeline: ${options.timeline}` : null,
   ].filter(Boolean).join('\n');
 
-  // Truncate requirement if too long
-  const req = requirement.length > 800 ? requirement.slice(0, 800) + '...' : requirement;
+  // Truncate only if truly enormous; 3000 chars keeps full context for most requirements
+  const req = requirement.length > 3000 ? requirement.slice(0, 3000) + '...' : requirement;
 
   return {
     system: 'You are a JSON API that outputs product requirements documents. You MUST output ONLY raw valid JSON — no markdown fences, no backticks, no explanation text before or after, no comments inside JSON. Start your response with { and end with }.',
@@ -365,10 +365,11 @@ ${req}
 ${optionsBlock ? `\nCONTEXT:\n${optionsBlock}` : ''}
 
 Rules:
+- Cover EVERY feature, integration, and constraint explicitly mentioned in the requirement — do not omit any.
 - Acceptance criteria: use "Given/When/Then" with measurable thresholds.
 - Functional requirements: use "The system SHALL [action]" format.
 - Keep descriptions concise (1-2 sentences each).
-- Include 2-3 items per array field.
+- Array fields (user_stories, functional_requirements, etc.): include as many items as needed to fully represent all stated requirements. Simple requirements get 2-3 items; complex or multi-feature requirements must produce enough items to cover every mentioned capability.
 
 KPI Rules (important):
 - Scan the requirement text for any metrics or KPIs the user explicitly mentioned. Preserve every one of them exactly, tagged source="user_defined".
