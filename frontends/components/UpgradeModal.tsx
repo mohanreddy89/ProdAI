@@ -127,7 +127,7 @@ export default function UpgradeModal({ feature, onClose }: Props) {
     <div
       style={{
         position: 'fixed', inset: 0, zIndex: 1000,
-        background: 'rgba(0,0,0,0.55)',
+        background: 'rgba(0,0,0,0.35)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         padding: 24, fontFamily: 'var(--font-body)',
       }}
