@@ -6,6 +6,7 @@ import { useApp } from '@/contexts/AppContext';
 import { userApi } from '@/lib/api';
 import { usePlan } from '@/hooks/usePlan';
 import { JiraConnect } from '@/components/JiraConnect';
+import PlanGate from '@/components/PlanGate';
 
 /* ── small reusable section card ── */
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
@@ -322,7 +323,9 @@ export default function TabProfile() {
 
       {/* Integrations */}
       <Card title="Integrations">
-        <JiraConnect variant="full" />
+        <PlanGate feature="Jira Integration">
+          <JiraConnect variant="full" />
+        </PlanGate>
       </Card>
 
       {/* Security */}

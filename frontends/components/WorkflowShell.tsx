@@ -145,6 +145,7 @@ export function WorkflowShell({ children }: { children: ReactNode }) {
   }
 
   const isLastStage = currentStageIdx === STRATEGIC_STAGES.length - 1;
+  const prevStage   = currentStageIdx > 0 ? STRATEGIC_STAGES[currentStageIdx - 1] : null;
   const nextStage   = isLastStage ? null : STRATEGIC_STAGES[currentStageIdx + 1];
   const allDone     = isLastStage && isStageCompleted('devtickets', appState);
 
@@ -196,18 +197,36 @@ export function WorkflowShell({ children }: { children: ReactNode }) {
       {/* ── Stage content ─────────────────────────────────────────────────── */}
       {children}
 
-      {/* ── Continue CTA ──────────────────────────────────────────────────── */}
-      {nextStage && !allDone && (
-        <div className="flex justify-end mt-6 pt-4 border-t border-gray-100">
-          <button
-            onClick={() => goToTab(nextStage.tab)}
-            className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md hover:bg-violet-700 active:bg-violet-800 transition-all"
-          >
-            Continue to {nextStage.label}
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-            </svg>
-          </button>
+      {/* ── Back / Continue CTA ───────────────────────────────────────────── */}
+      {(prevStage || (nextStage && !allDone)) && (
+        <div className="flex items-center justify-between mt-6 pt-4 border-t border-gray-100">
+          {/* Back */}
+          {prevStage ? (
+            <button
+              onClick={() => goToTab(prevStage.tab)}
+              className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-600 hover:border-violet-300 hover:text-violet-700 transition-all"
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+              </svg>
+              {prevStage.label}
+            </button>
+          ) : (
+            <div />
+          )}
+
+          {/* Continue */}
+          {nextStage && !allDone && (
+            <button
+              onClick={() => goToTab(nextStage.tab)}
+              className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md hover:bg-violet-700 active:bg-violet-800 transition-all"
+            >
+              Continue to {nextStage.label}
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+          )}
         </div>
       )}
 
