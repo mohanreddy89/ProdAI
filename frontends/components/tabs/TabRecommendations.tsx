@@ -333,7 +333,7 @@ export default function TabRecommendations() {
                         {[
                           { label: 'Reach', val: rec.reach, source: (rec as any).rice_data_source?.reach_source },
                           { label: 'Impact', val: rec.impact, source: (rec as any).rice_data_source?.impact_source },
-                          { label: 'Confidence', val: `${rec.confidence}%`, source: (rec as any).rice_data_source?.confidence_source },
+                          { label: 'Confidence', val: `${Math.round(rec.confidence * 100)}%`, source: (rec as any).rice_data_source?.confidence_source },
                           { label: 'Effort (mo)', val: rec.effort, source: (rec as any).rice_data_source?.effort_source },
                         ].map((m) => (
                           <div key={m.label} className="rice-stat-box" title={m.source || ''}>
@@ -447,7 +447,7 @@ export default function TabRecommendations() {
                           padding: '8px 12px',
                         }}>
                           <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--accent)', marginBottom: 4 }}>
-                            Why {rec.confidence}% Confidence
+                            Why {Math.round(rec.confidence * 100)}% Confidence
                           </div>
                           <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
                             {(rec as any).confidence_explanation}
