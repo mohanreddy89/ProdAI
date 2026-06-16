@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { aiApi } from '@/lib/api';
 import { buildRoadmapPrompt, extractJson } from '@/lib/prompts';
@@ -15,12 +15,48 @@ function downloadFile(content: string, filename: string, type: string) {
   URL.revokeObjectURL(url);
 }
 
-const priorityColor: Record<string, string> = {
-  High: 'var(--amber)', Medium: 'var(--green)', Low: 'var(--accent)', Critical: 'var(--red)',
+// ── P0/P1/P2/P3 styling (also handles legacy Critical/High/Medium/Low) ────────
+const PRIORITY_COLOR: Record<string, string> = {
+  P0: '#DC2626', P1: '#D97706', P2: '#5B4CF5', P3: '#059669',
+  Critical: '#DC2626', High: '#D97706', Medium: '#5B4CF5', Low: '#059669',
 };
-const priorityBg: Record<string, string> = {
-  High: 'var(--amber-dim)', Medium: 'var(--green-dim)', Low: 'var(--accent-dim)', Critical: 'var(--red-dim)',
+const PRIORITY_BG: Record<string, string> = {
+  P0: 'rgba(220,38,38,0.09)',  P1: 'rgba(217,119,6,0.09)',
+  P2: 'rgba(91,76,245,0.09)', P3: 'rgba(5,150,105,0.09)',
+  Critical: 'rgba(220,38,38,0.09)', High: 'rgba(217,119,6,0.09)',
+  Medium: 'rgba(91,76,245,0.09)', Low: 'rgba(5,150,105,0.09)',
 };
+const EFFORT_COLOR: Record<string, string> = {
+  S: '#059669', M: '#5B4CF5', L: '#D97706', XL: '#DC2626',
+};
+
+// ── Field row for the table-style card layout ─────────────────────────────────
+function FieldRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div style={{
+      display: 'flex', gap: 0,
+      borderBottom: '1px solid var(--border-subtle)',
+      minHeight: 30,
+    }}>
+      <div style={{
+        fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)',
+        textTransform: 'uppercase', letterSpacing: '0.07em',
+        minWidth: 130, flexShrink: 0,
+        padding: '7px 10px 7px 0',
+        display: 'flex', alignItems: 'flex-start',
+      }}>
+        {label}
+      </div>
+      <div style={{
+        fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5,
+        padding: '7px 0',
+        flex: 1,
+      }}>
+        {children}
+      </div>
+    </div>
+  );
+}
 
 // ── Now / Next / Later config ─────────────────────────────────────────────────
 const HORIZONS = ['Now', 'Next', 'Later'] as const;
@@ -285,148 +321,145 @@ export default function TabRoadmap() {
                 )}
 
                 {/* Feature cards */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {items.map((item, i) => (
-                    <div key={i} style={{
-                      background: 'var(--bg-surface)',
-                      border: `1px solid var(--border-subtle)`,
-                      borderLeft: `3px solid ${meta.color}`,
-                      borderRadius: 'var(--radius-md)',
-                      padding: '14px 16px',
-                      transition: 'border-color 0.15s, box-shadow 0.15s, transform 0.15s',
-                      cursor: 'default',
-                    }}
-                      onMouseEnter={e => {
-                        (e.currentTarget as HTMLDivElement).style.borderColor = meta.border;
-                        (e.currentTarget as HTMLDivElement).style.boxShadow = 'var(--shadow-sm)';
-                        (e.currentTarget as HTMLDivElement).style.transform = 'translateY(-1px)';
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {items.map((item, i) => {
+                    const pColor = PRIORITY_COLOR[item.priority] || 'var(--text-muted)';
+                    const pBg    = PRIORITY_BG[item.priority]    || 'var(--bg-elevated)';
+                    const eColor = EFFORT_COLOR[item.effort_size ?? ''] || meta.color;
+                    const isLater = h === 'Later';
+
+                    return (
+                      <div key={i} style={{
+                        background: 'var(--bg-surface)',
+                        border: `1px solid var(--border-subtle)`,
+                        borderLeft: `3px solid ${meta.color}`,
+                        borderRadius: 'var(--radius-md)',
+                        overflow: 'hidden',
+                        transition: 'box-shadow 0.15s, transform 0.15s',
                       }}
-                      onMouseLeave={e => {
-                        (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--border-subtle)';
-                        (e.currentTarget as HTMLDivElement).style.boxShadow = 'none';
-                        (e.currentTarget as HTMLDivElement).style.transform = 'none';
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-                        {/* Priority dot */}
+                        onMouseEnter={e => {
+                          (e.currentTarget as HTMLDivElement).style.boxShadow = 'var(--shadow-sm)';
+                          (e.currentTarget as HTMLDivElement).style.transform = 'translateY(-1px)';
+                        }}
+                        onMouseLeave={e => {
+                          (e.currentTarget as HTMLDivElement).style.boxShadow = 'none';
+                          (e.currentTarget as HTMLDivElement).style.transform = 'none';
+                        }}
+                      >
+                        {/* Card header */}
                         <div style={{
-                          width: 8, height: 8, borderRadius: '50%', flexShrink: 0, marginTop: 6,
-                          background: priorityColor[item.priority] || 'var(--text-muted)',
-                          boxShadow: `0 0 8px ${priorityColor[item.priority] || 'transparent'}`,
-                        }} />
-
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          {/* Feature + badges row */}
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 4 }}>
-                            <span style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--text-primary)' }}>
-                              {item.feature}
-                            </span>
+                          display: 'flex', alignItems: 'center', gap: 10,
+                          flexWrap: 'wrap',
+                          padding: '12px 16px 10px',
+                          borderBottom: '1px solid var(--border-subtle)',
+                          background: meta.bg,
+                        }}>
+                          <span style={{ fontWeight: 800, fontSize: 13.5, color: 'var(--text-primary)', flex: 1, minWidth: 0 }}>
+                            {item.feature}
+                          </span>
+                          {/* Priority badge */}
+                          <span style={{
+                            fontSize: 11, fontWeight: 700, padding: '2px 9px', borderRadius: 99,
+                            background: pBg, color: pColor,
+                            border: `1px solid ${pColor}33`,
+                            whiteSpace: 'nowrap',
+                          }}>
+                            {item.priority}
+                          </span>
+                          {/* Effort badge */}
+                          {item.effort_size && (
                             <span style={{
-                              fontSize: 10.5, fontWeight: 600,
-                              padding: '2px 8px', borderRadius: 99,
-                              background: priorityBg[item.priority] || 'var(--bg-elevated)',
-                              color: priorityColor[item.priority] || 'var(--text-muted)',
+                              fontSize: 11, fontWeight: 700, padding: '2px 9px', borderRadius: 99,
+                              background: `${eColor}15`, color: eColor,
+                              border: `1px solid ${eColor}33`,
+                              whiteSpace: 'nowrap',
                             }}>
-                              {item.priority}
+                              {item.effort_size}
                             </span>
-                            {(item as any).can_parallel && (
-                              <span style={{
-                                fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 99,
-                                background: 'rgba(0,229,160,0.1)', color: 'var(--green)',
-                                border: '1px solid rgba(0,229,160,0.3)',
-                              }} title={(item as any).parallel_with || 'Can run in parallel'}>
-                                ⟳ Parallel
-                              </span>
-                            )}
-                          </div>
-
-                          <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55, marginBottom: 6 }}>
-                            {item.description}
-                          </p>
-
-                          {/* Strategy context */}
-                          {(item as any).strategy_context && (
-                            <div style={{
-                              fontSize: 11, color: meta.color, lineHeight: 1.45,
-                              background: meta.bg, borderRadius: 5,
-                              padding: '4px 8px', marginBottom: 5,
-                              border: `1px solid ${meta.border}`,
+                          )}
+                          {/* Pillar */}
+                          {item.pillar && (
+                            <span style={{
+                              fontSize: 10.5, fontWeight: 600, padding: '2px 9px', borderRadius: 99,
+                              background: 'rgba(124,58,237,0.08)', color: '#7C3AED',
+                              border: '1px solid rgba(124,58,237,0.2)',
+                              whiteSpace: 'nowrap',
                             }}>
-                              <span style={{ fontWeight: 700 }}>Strategy: </span>{(item as any).strategy_context}
-                            </div>
+                              {item.pillar}
+                            </span>
                           )}
-
-                          {/* Effort bar */}
-                          <div className="rice-track" style={{ height: 4, marginBottom: 6 }}>
-                            <div className="rice-fill" style={{
-                              width: `${Math.min(Math.round((item.effort_weeks / 12) * 100), 100)}%`,
-                              background: meta.color,
-                              animationDelay: `${i * 60}ms`,
-                            }} />
-                          </div>
-
-                          {/* BE / FE split */}
-                          {((item as any).backend_effort_weeks !== undefined || (item as any).frontend_effort_weeks !== undefined) && (
-                            <div style={{ display: 'flex', gap: 10, marginBottom: 5 }}>
-                              {(item as any).backend_effort_weeks > 0 && (
-                                <span style={{ fontSize: 10.5, color: 'var(--accent)', fontWeight: 600 }}>
-                                  BE {(item as any).backend_effort_weeks}w
-                                </span>
-                              )}
-                              {(item as any).frontend_effort_weeks > 0 && (
-                                <span style={{ fontSize: 10.5, color: 'var(--amber)', fontWeight: 600 }}>
-                                  FE {(item as any).frontend_effort_weeks}w
-                                </span>
-                              )}
-                            </div>
-                          )}
-
+                          {/* Team */}
                           {item.team?.length > 0 && (
-                            <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 4 }}>
+                            <span style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
                               {item.team.join(' · ')}
-                            </p>
-                          )}
-
-                          {/* Delay impact */}
-                          {(item as any).delay_impact && (
-                            <div style={{
-                              fontSize: 11, color: 'var(--amber)', lineHeight: 1.45,
-                              background: 'var(--amber-dim)', borderRadius: 5,
-                              padding: '4px 8px', marginTop: 2, marginBottom: 4,
-                            }}>
-                              <span style={{ fontWeight: 700 }}>If delayed: </span>{(item as any).delay_impact}
-                            </div>
-                          )}
-
-                          {/* Dependencies */}
-                          {(item as any).dependencies?.length > 0 && (
-                            <div style={{ marginTop: 4, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                              {((item as any).dependencies as RoadmapDependency[]).map((dep, di) => (
-                                <span key={di} style={{
-                                  fontSize: 10, fontWeight: 600, padding: '2px 8px', borderRadius: 99,
-                                  background: 'rgba(124,58,237,0.08)', color: '#7C3AED',
-                                  border: '1px solid rgba(124,58,237,0.2)',
-                                }} title={dep.reason}>
-                                  ↳ {dep.depends_on}
-                                </span>
-                              ))}
-                            </div>
+                            </span>
                           )}
                         </div>
 
-                        {/* Effort badge */}
-                        <div style={{
-                          fontSize: 11.5, color: meta.color,
-                          flexShrink: 0, whiteSpace: 'nowrap',
-                          fontWeight: 700, background: meta.bg,
-                          border: `1px solid ${meta.border}`,
-                          borderRadius: 6, padding: '3px 8px',
-                        }}>
-                          {item.effort_weeks}w
+                        {/* Field table */}
+                        <div style={{ padding: '4px 16px 12px' }}>
+                          {isLater ? (
+                            // ── Later: objective-focused fields ──────────────
+                            <>
+                              {item.objective    && <FieldRow label="Objective"     >{item.objective}</FieldRow>}
+                              {item.key_output   && <FieldRow label="Key Output"    >{item.key_output}</FieldRow>}
+                              {item.dependency   && <FieldRow label="Dependency"    >{item.dependency}</FieldRow>}
+                              {item.strategic_bet && <FieldRow label="Strategic Bet">{item.strategic_bet}</FieldRow>}
+                              {/* Fallback to description for legacy data */}
+                              {!item.objective && item.description && (
+                                <FieldRow label="Description">{item.description}</FieldRow>
+                              )}
+                            </>
+                          ) : (
+                            // ── Now / Next: problem-solution fields ──────────
+                            <>
+                              {item.problem      && <FieldRow label="Problem"      >{item.problem}</FieldRow>}
+                              {item.user_effect  && <FieldRow label="User Effect"  >{item.user_effect}</FieldRow>}
+                              {item.solution     && <FieldRow label="Solution"     >{item.solution}</FieldRow>}
+                              {item.done_when    && <FieldRow label="Done When"    >{item.done_when}</FieldRow>}
+                              {item.success_metric && <FieldRow label="Success Metric">{item.success_metric}</FieldRow>}
+                              {/* Next-only: validation gate */}
+                              {h === 'Next' && item.validation_gate && (
+                                <FieldRow label="Validation Gate">
+                                  <span style={{ color: meta.color, fontWeight: 600 }}>{item.validation_gate}</span>
+                                </FieldRow>
+                              )}
+                              {/* Fallback to description for legacy data */}
+                              {!item.problem && item.description && (
+                                <FieldRow label="Description">{item.description}</FieldRow>
+                              )}
+                            </>
+                          )}
+
+                          {/* Deliverables */}
+                          {item.deliverables?.length > 0 && (
+                            <FieldRow label="Deliverables">
+                              <ul style={{ margin: 0, paddingLeft: 14 }}>
+                                {item.deliverables.map((d, di) => <li key={di}>{d}</li>)}
+                              </ul>
+                            </FieldRow>
+                          )}
+
+                          {/* Dependencies (object array) */}
+                          {(item as any).dependencies?.length > 0 && (
+                            <FieldRow label="Depends On">
+                              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                {((item as any).dependencies as RoadmapDependency[]).map((dep, di) => (
+                                  <span key={di} style={{
+                                    fontSize: 10.5, fontWeight: 600, padding: '2px 8px', borderRadius: 99,
+                                    background: 'rgba(124,58,237,0.08)', color: '#7C3AED',
+                                    border: '1px solid rgba(124,58,237,0.2)',
+                                  }} title={dep.reason}>
+                                    ↳ {dep.depends_on}
+                                  </span>
+                                ))}
+                              </div>
+                            </FieldRow>
+                          )}
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             );

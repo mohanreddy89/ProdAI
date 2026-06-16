@@ -129,6 +129,7 @@ export interface RoadmapDependency {
 }
 
 export interface RoadmapItem {
+  // Horizon placement (Now / Next / Later — or legacy Q1–Q4)
   quarter: string;
   phase_theme: string;
   month: string;
@@ -136,12 +137,26 @@ export interface RoadmapItem {
   category: string;
   severity: string;
   description: string;
-  priority: string;
+  priority: string;       // P0 / P1 / P2 / P3 (or legacy Critical/High/Medium/Low)
   effort_weeks: number;
+  effort_size?: string;   // S / M / L / XL
   team: string[];
   deliverables: string[];
   success_metrics: string[];
   status: string;
+  // Standard Now/Next/Later fields
+  problem?: string;
+  user_effect?: string;
+  solution?: string;
+  pillar?: string;
+  done_when?: string;
+  success_metric?: string;
+  validation_gate?: string;  // Next horizon
+  objective?: string;        // Later horizon
+  key_output?: string;       // Later horizon
+  dependency?: string;       // Later horizon
+  strategic_bet?: string;    // Later horizon
+  // Legacy optional fields
   backend_effort_weeks?: number;
   frontend_effort_weeks?: number;
   can_parallel?: boolean;

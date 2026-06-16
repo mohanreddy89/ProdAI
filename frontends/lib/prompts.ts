@@ -178,51 +178,74 @@ export function buildRoadmapPrompt(
   recommendations: Recommendation[],
   sprintWeeks: number,
   teamMembers: number,
-  quarters: number
+  _quarters: number   // kept for API compat; always 3 horizons now
 ): { system: string; user: string } {
-  const phaseThemes: Record<number, string> = {
-    1: 'Foundation', 2: 'Stability', 3: 'Performance', 4: 'Growth',
-  };
-  const monthRanges: Record<number, string> = {
-    1: 'Month 1-3', 2: 'Month 4-6', 3: 'Month 7-9', 4: 'Month 10-12',
-  };
+  const total = recommendations.length;
+  const third = Math.ceil(total / 3);
 
+  // Pre-assign horizon so AI cannot change it
   const assigned = recommendations.map((r, i) => {
-    const qNum = (i % quarters) + 1;
-    return {
-      rec: r,
-      quarter: `Q${qNum}`,
-      phase_theme: phaseThemes[qNum] || `Phase ${qNum}`,
-      month: monthRanges[qNum] || `Month ${(qNum - 1) * 3 + 1}-${qNum * 3}`,
-    };
+    let horizon: 'Now' | 'Next' | 'Later';
+    if (i < third)          horizon = 'Now';
+    else if (i < third * 2) horizon = 'Next';
+    else                    horizon = 'Later';
+
+    // Map legacy priority → P-tier
+    const pMap: Record<string, string> = { Critical: 'P0', High: 'P1', Medium: 'P2', Low: 'P3' };
+    const pTier = pMap[r.priority] ?? 'P2';
+
+    // Map effort weeks → size
+    const weeks = r.effort ?? 2;
+    const size = weeks <= 0.5 ? 'S' : weeks <= 2 ? 'M' : weeks <= 4 ? 'L' : 'XL';
+
+    return { rec: r, horizon, pTier, size };
   });
 
-  const assignedSummary = assigned
-    .map(({ rec, quarter, phase_theme, month }, i) =>
-      `${i + 1}. ${quarter} (${phase_theme}, ${month}): ${rec.feature} | Priority: ${rec.priority} | Effort: ${rec.effort}wks`
-    )
-    .join('\n');
+  const recLines = assigned.map(({ rec, horizon, pTier, size }, i) =>
+    `${i + 1}. [${horizon}] ${rec.feature} | ${pTier} | Effort ${size} | ${rec.description?.slice(0, 120) ?? ''}`
+  ).join('\n');
 
   return {
     system: 'You are a product roadmap AI. Respond with valid JSON array only. No markdown fences.',
-    user: `Create a quarterly roadmap from these assignments. Team: ${teamMembers} people, ${sprintWeeks}-week sprints.
+    user: `Build a Now / Next / Later product roadmap from these pre-assigned items.
+Team: ${teamMembers} people · ${sprintWeeks}-week sprints.
 
-ASSIGNMENTS (do not change quarters):
-${assignedSummary}
+ITEMS (horizon is fixed — do not change it):
+${recLines}
 
-For each item output: quarter, phase_theme, month, feature, priority, description, effort_weeks, team, deliverables (2-3 items), success_metrics (1-2 items), status.
+EFFORT GUIDE:  S = 1–3 days  |  M = 1–2 weeks  |  L = 2–4 weeks  |  XL = 1+ month
+PRIORITY GUIDE: P0 = ship now or revenue at risk | P1 = this quarter | P2 = can move | P3 = nice to have
 
-Respond with ONLY a valid JSON array:
+OUTPUT RULES:
+- NOW items:   include problem, user_effect, solution, pillar, done_when, success_metric
+- NEXT items:  same as NOW, plus validation_gate (what must be true before this ships)
+- LATER items: include objective, key_output, dependency, strategic_bet, pillar
+
+Derive 3–4 strategic pillars from the feature categories (e.g. "Stability", "Growth", "UX", "Performance").
+
+Respond with ONLY a valid JSON array — one object per item:
 [{
-  "quarter": "Q1",
-  "phase_theme": "Foundation",
-  "month": "Month 1-3",
+  "quarter": "Now",
+  "phase_theme": "In Progress",
+  "month": "0–3 months",
   "feature": "Feature name",
   "category": "Stability|Performance|UX|Enhancement",
   "severity": "Critical|High|Medium|Low",
-  "priority": "Critical|High|Medium|Low",
-  "description": "What will be built and why",
-  "effort_weeks": 4,
+  "priority": "P0|P1|P2|P3",
+  "effort_size": "S|M|L|XL",
+  "effort_weeks": 2,
+  "description": "One-sentence summary of what will be built",
+  "problem": "What is broken or missing today",
+  "user_effect": "How this hurts or blocks users",
+  "solution": "What we will build to fix it",
+  "pillar": "Stability",
+  "done_when": "Measurable definition of done",
+  "success_metric": "Single measurable metric",
+  "validation_gate": "For Next only — what must be validated before shipping",
+  "objective": "For Later only — high-level objective",
+  "key_output": "For Later only — tangible output",
+  "dependency": "For Later only — what this depends on",
+  "strategic_bet": "For Later only — the hypothesis being tested",
   "team": ["Backend", "Frontend"],
   "deliverables": ["Deliverable 1", "Deliverable 2"],
   "success_metrics": ["Metric 1"],
