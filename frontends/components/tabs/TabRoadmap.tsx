@@ -147,10 +147,10 @@ export default function TabRoadmap() {
 
   // ── Exports ───────────────────────────────────────────────────────────────
   function exportCSV() {
-    const rows = ['Horizon,Timeline,Feature,Priority,Effort (weeks),Status'];
+    const rows = ['Horizon,Timeline,Feature,Priority,Effort,Status'];
     roadmap.forEach(i => {
       const h = toHorizon(i.quarter);
-      rows.push(`${h},${HORIZON_META[h].timeLabel},${i.feature},${i.priority},${i.effort_weeks},${i.status}`);
+      rows.push(`${h},${HORIZON_META[h].timeLabel},${i.feature},${i.priority},${i.effort_size || ''},${i.status}`);
     });
     downloadFile(rows.join('\n'), 'roadmap.csv', 'text/csv');
   }
@@ -167,7 +167,7 @@ export default function TabRoadmap() {
       items.forEach(item => {
         lines.push(`### ${item.feature}`);
         lines.push(`- **Priority:** ${item.priority}`);
-        lines.push(`- **Effort:** ${item.effort_weeks} weeks`);
+        lines.push(`- **Effort:** ${item.effort_size || ''}`);
         lines.push(`- ${item.description}\n`);
       });
     });
@@ -185,7 +185,7 @@ export default function TabRoadmap() {
       <div className="card" style={{ marginBottom: 20 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,1fr)', gap: 16, marginBottom: 16 }}>
           <div>
-            <label className="label">Sprint length (weeks)</label>
+            <label className="label">Sprint length</label>
             <input type="number" className="input" min={1} max={4} value={sprintWeeks}
               onChange={e => setSprintWeeks(Number(e.target.value))} />
           </div>
@@ -228,7 +228,6 @@ export default function TabRoadmap() {
             {HORIZONS.map(h => {
               const items = horizonMap[h];
               const meta  = HORIZON_META[h];
-              const totalWeeks = items.reduce((s, i) => s + (i.effort_weeks || 0), 0);
               return (
                 <div key={h} style={{
                   background: meta.bg, border: `1px solid ${meta.border}`,
@@ -249,7 +248,7 @@ export default function TabRoadmap() {
                     feature{items.length !== 1 ? 's' : ''}
                   </div>
                   <div style={{ fontSize: 11, color: meta.color, fontWeight: 600, marginTop: 6 }}>
-                    {totalWeeks}w · {meta.timeLabel}
+                    {meta.timeLabel}
                   </div>
                 </div>
               );
@@ -302,8 +301,6 @@ export default function TabRoadmap() {
                   <div style={{ flex: 1, height: 1, background: meta.border }} />
                   <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600, flexShrink: 0 }}>
                     {items.length} item{items.length !== 1 ? 's' : ''}
-                    {' · '}
-                    {items.reduce((s, i) => s + (i.effort_weeks || 0), 0)}w total
                   </span>
                 </div>
 
