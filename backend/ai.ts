@@ -12,8 +12,8 @@ async function getUserPlan(userId: string): Promise<string> {
   return data?.plan ?? 'free';
 }
 
-// ── Free plan daily AI limit: 5 queries per day ──
-const FREE_DAILY_AI_LIMIT = 5;
+// ── Free plan daily AI limit: 10 queries per day ──
+const FREE_DAILY_AI_LIMIT = 10;
 const freeDailyMap = new Map<string, { count: number; resetAt: number }>();
 
 function checkFreeDailyLimit(userId: string): { allowed: boolean; remaining: number } {

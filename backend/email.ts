@@ -94,7 +94,7 @@ export async function sendWelcomeEmail(to: string): Promise<void> {
       <tr><td style="background:#fafafa;border:1px solid #f0f0f0;border-radius:10px;padding:14px 20px;text-align:center">
         <p style="margin:0 0 5px;font-size:12.5px;color:#6b7280">
           You're on the <strong style="color:#5B4CF5">Starter (free)</strong> plan
-          &nbsp;·&nbsp; 10 feedback items &nbsp;·&nbsp; 5 AI queries/day &nbsp;·&nbsp; 1 saved analysis
+          &nbsp;·&nbsp; 10 feedback items &nbsp;·&nbsp; 10 AI queries/day &nbsp;·&nbsp; 1 saved analysis
         </p>
         <a href="${frontendUrl}/dashboard" style="font-size:12px;color:#5B4CF5;text-decoration:none;font-weight:600">
           Upgrade to Pro for unlimited access →
