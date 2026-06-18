@@ -158,11 +158,11 @@ function scoreInput(text: string): { failCount: number } {
   const wordCount = text.trim().split(/\s+/).filter(Boolean).length;
 
   // Check 1: Specificity — user type, problem, workflow, product name, or context
-  const check1 = /\b(user|customer|client|admin|team|manager|owner|buyer|seller|student|developer|merchant|patient|employee|subscriber|viewer|player|visitor)\b|\b(problem|issue|challenge|pain|frustrat|need|workflow|process|flow|journey)\b|\b(app|platform|system|portal|dashboard|feature|product|service|tool|software)\b/.test(lower);
+  const check1 = /\b(users?|customers?|clients?|admins?|teams?|managers?|owners?|buyers?|sellers?|students?|developers?|merchants?|patients?|employees?|subscribers?|viewers?|players?|visitors?)\b|\b(problems?|issues?|challenges?|pain|frustrat\w*|workflows?|processes?|flows?|journeys?)\b|\b(apps?|platforms?|systems?|portals?|dashboards?|features?|products?|services?|tools?|software)\b/.test(lower);
   // Check 2: Length — more than 20 words
   const check2 = wordCount > 20;
   // Check 3: Product signal — technical system or business goal
-  const check3 = /\b(app|platform|feature|api|backend|frontend|software|system|mobile|web|service|saas|database|auth|payment|checkout|dashboard|portal|workflow|onboard|notif|report|analytic|integrat|automat)\b|\b(revenue|conversion|retention|churn|metric|kpi|growth|engagement|activation|monetiz|subscript)\b/.test(lower);
+  const check3 = /\b(apps?|platforms?|features?|api|apis?|backend|frontend|software|systems?|mobile|web|services?|saas|databases?|auth\w*|payments?|checkouts?|dashboards?|portals?|workflows?|onboard\w*|notif\w*|reports?|analytics?|integrat\w*|automat\w*)\b|\b(revenues?|conversions?|retentions?|churn|metrics?|kpis?|growth|engagements?|activations?|monetiz\w*|subscript\w*)\b/.test(lower);
 
   const failCount = [check1, check2, check3].filter(c => !c).length;
   return { failCount };
@@ -263,17 +263,19 @@ export default function TabPRD() {
       setError('Please enter a meaningful requirement — at least 3 words describing what you want to build.');
       return;
     }
-    if (words.some(w => w.length > 20)) {
+    if (words.some(w => w.length > 35)) {
       setError('Input looks like gibberish. Please describe the feature in plain language.');
       return;
     }
-    const vowels = /[aeiouAEIOU]/;
-    if (words.filter(w => w.length >= 4 && !vowels.test(w)).length > 0) {
+    const vowels    = /[aeiouAEIOUyY]/; // y counts as vowel (sync, rhythm, crypt, etc.)
+    const hasLetter = /[a-zA-Z]/;
+    const isAllCaps = (w: string) => /^[^a-z]+$/.test(w); // acronyms/numbers like HTML, 100,000
+    if (words.filter(w => w.length >= 4 && hasLetter.test(w) && !isAllCaps(w) && !vowels.test(w)).length > 0) {
       setError('Input looks like gibberish. Please describe your requirement in plain English.');
       return;
     }
     const totalLetters = trimmed.replace(/[^a-zA-Z]/g, '').length;
-    const totalVowels  = trimmed.replace(/[^aeiouAEIOU]/gi, '').length;
+    const totalVowels  = trimmed.replace(/[^aeiouAEIOUyY]/gi, '').length;
     if (totalLetters > 10 && totalVowels / totalLetters < 0.15) {
       setError('Input looks like gibberish. Please describe your requirement in plain English.');
       return;
