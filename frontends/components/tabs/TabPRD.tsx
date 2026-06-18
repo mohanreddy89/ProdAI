@@ -152,6 +152,51 @@ function MoSCoWBadge({ priority }: { priority: string }) {
   );
 }
 
+/* ── Input quality gate ── */
+function scoreInput(text: string): { failCount: number } {
+  const lower = text.toLowerCase();
+  const wordCount = text.trim().split(/\s+/).filter(Boolean).length;
+
+  // Check 1: Specificity — user type, problem, workflow, product name, or context
+  const check1 = /\b(user|customer|client|admin|team|manager|owner|buyer|seller|student|developer|merchant|patient|employee|subscriber|viewer|player|visitor)\b|\b(problem|issue|challenge|pain|frustrat|need|workflow|process|flow|journey)\b|\b(app|platform|system|portal|dashboard|feature|product|service|tool|software)\b/.test(lower);
+  // Check 2: Length — more than 20 words
+  const check2 = wordCount > 20;
+  // Check 3: Product signal — technical system or business goal
+  const check3 = /\b(app|platform|feature|api|backend|frontend|software|system|mobile|web|service|saas|database|auth|payment|checkout|dashboard|portal|workflow|onboard|notif|report|analytic|integrat|automat)\b|\b(revenue|conversion|retention|churn|metric|kpi|growth|engagement|activation|monetiz|subscript)\b/.test(lower);
+
+  const failCount = [check1, check2, check3].filter(c => !c).length;
+  return { failCount };
+}
+
+/* ── Confidence badge shown at top of PRD output ── */
+function ConfidenceBadge({ level }: { level: 'high' | 'medium' | 'low' | null }) {
+  if (!level) return null;
+  const cfg = {
+    high:   { color: '#059669', bg: 'rgba(5,150,105,0.09)',  border: 'rgba(5,150,105,0.22)', label: 'HIGH Confidence',   desc: 'Input was specific — all sections grounded in your requirement.' },
+    medium: { color: '#D97706', bg: 'rgba(217,119,6,0.08)',  border: 'rgba(217,119,6,0.22)', label: 'MEDIUM Confidence', desc: 'Some sections are based on AI assumptions. Review flagged sections below.' },
+    low:    { color: '#DC2626', bg: 'rgba(220,38,38,0.08)',  border: 'rgba(220,38,38,0.22)', label: 'LOW Confidence',    desc: 'Most sections are AI-generated assumptions — validate with your team before use.' },
+  }[level];
+  return (
+    <div style={{ padding: '12px 18px', background: cfg.bg, border: `1px solid ${cfg.border}`, borderRadius: 'var(--radius-lg)', display: 'flex', alignItems: 'center', gap: 12 }}>
+      <div style={{ width: 10, height: 10, borderRadius: '50%', background: cfg.color, flexShrink: 0 }} />
+      <div style={{ flex: 1 }}>
+        <span style={{ fontSize: 11.5, fontWeight: 700, color: cfg.color, letterSpacing: '0.05em' }}>{cfg.label}</span>
+        <span style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginLeft: 10 }}>{cfg.desc}</span>
+      </div>
+    </div>
+  );
+}
+
+/* ── Inline assumption flag for vague sections ── */
+function AssumptionFlag() {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 12px', marginBottom: 12, background: 'rgba(217,119,6,0.07)', border: '1px solid rgba(217,119,6,0.2)', borderRadius: 8 }}>
+      <span style={{ fontSize: 13 }}>⚠️</span>
+      <span style={{ fontSize: 12, color: '#B45309', fontWeight: 600 }}>AI Assumption — validate with your team before use</span>
+    </div>
+  );
+}
+
 export default function TabPRD() {
   const { state, dispatch } = useApp();
 
@@ -172,28 +217,21 @@ export default function TabPRD() {
   const [error, setError]       = useState('');
   const [copied, setCopied]     = useState(false);
 
+  /* ── quality gate state ── */
+  const [gateStatus, setGateStatus]               = useState<'idle' | 'soft-warn' | 'blocked'>('idle');
+  const [showClarification, setShowClarification] = useState(false);
+  const [clarPrimaryUser, setClarPrimaryUser]     = useState('');
+  const [clarProblem, setClarProblem]             = useState('');
+  const [clarSuccess, setClarSuccess]             = useState('');
+  const [confidenceLevel, setConfidenceLevel]     = useState<'high' | 'medium' | 'low' | null>(null);
+
   const prd = state.prd;
 
-  async function generate() {
-    const trimmed = requirement.trim();
-    if (!trimmed) return;
-
-    const words = trimmed.split(/\s+/).filter(Boolean);
-    if (words.length < 3 || trimmed.length < 15) {
-      setError('Please enter a meaningful requirement — at least 3 words describing what you want to build.');
-      return;
-    }
-
-    // Reject obvious gibberish: if any single word exceeds 20 chars it's almost certainly not real language
-    if (words.some(w => w.length > 20)) {
-      setError('Input looks like gibberish. Please describe the feature in plain language.');
-      return;
-    }
-
+  async function runGeneration(requirementText: string, confidence: 'high' | 'medium' | 'low') {
     setLoading(true);
     setError('');
     try {
-      const prompt = buildPRDPrompt(requirement, {
+      const prompt = buildPRDPrompt(requirementText, {
         audience:      audience.trim() || undefined,
         businessGoals: bizGoals.trim() || undefined,
         constraints:   constraints.trim() || undefined,
@@ -205,11 +243,70 @@ export default function TabPRD() {
       );
       const parsed: PRDDocument = extractJson(content);
       dispatch({ type: 'SET_PRD', prd: parsed });
+      setConfidenceLevel(confidence);
+      setShowClarification(false);
+      setGateStatus('idle');
     } catch (e: any) {
       setError(e.message || 'Generation failed. Please try again.');
     } finally {
       setLoading(false);
     }
+  }
+
+  async function generate() {
+    const trimmed = requirement.trim();
+    if (!trimmed) return;
+
+    // Gibberish guards
+    const words = trimmed.split(/\s+/).filter(Boolean);
+    if (words.length < 3 || trimmed.length < 15) {
+      setError('Please enter a meaningful requirement — at least 3 words describing what you want to build.');
+      return;
+    }
+    if (words.some(w => w.length > 20)) {
+      setError('Input looks like gibberish. Please describe the feature in plain language.');
+      return;
+    }
+    const vowels = /[aeiouAEIOU]/;
+    if (words.filter(w => w.length >= 4 && !vowels.test(w)).length > 0) {
+      setError('Input looks like gibberish. Please describe your requirement in plain English.');
+      return;
+    }
+    const totalLetters = trimmed.replace(/[^a-zA-Z]/g, '').length;
+    const totalVowels  = trimmed.replace(/[^aeiouAEIOU]/gi, '').length;
+    if (totalLetters > 10 && totalVowels / totalLetters < 0.15) {
+      setError('Input looks like gibberish. Please describe your requirement in plain English.');
+      return;
+    }
+
+    setError('');
+
+    // Quality gate
+    const { failCount } = scoreInput(trimmed);
+    if (failCount >= 2) {
+      setShowClarification(true);
+      setGateStatus('blocked');
+      return;
+    }
+    if (failCount === 1) {
+      setGateStatus('soft-warn');
+    } else {
+      setGateStatus('idle');
+    }
+
+    await runGeneration(trimmed, failCount === 0 ? 'high' : 'medium');
+  }
+
+  async function generateWithClarification() {
+    const trimmed = requirement.trim();
+    if (!trimmed) return;
+    const enriched = [
+      trimmed,
+      clarPrimaryUser.trim() ? `Primary User: ${clarPrimaryUser.trim()}` : '',
+      clarProblem.trim()     ? `Problem Being Solved: ${clarProblem.trim()}` : '',
+      clarSuccess.trim()     ? `Success Criteria: ${clarSuccess.trim()}` : '',
+    ].filter(Boolean).join('\n\n');
+    await runGeneration(enriched, 'medium');
   }
 
   function copyMarkdown() {
@@ -276,7 +373,7 @@ export default function TabPRD() {
         </label>
         <textarea
           value={requirement}
-          onChange={e => setRequirement(e.target.value)}
+          onChange={e => { setRequirement(e.target.value); setGateStatus('idle'); setShowClarification(false); setConfidenceLevel(null); }}
           placeholder="Describe what the client wants. e.g. 'Build a mobile app for restaurant reservations that allows users to book tables, view menus, get waitlist notifications, and receive digital receipts...'"
           rows={5}
           style={{ ...inputStyle, resize: 'vertical', lineHeight: 1.6 }}
@@ -338,40 +435,144 @@ export default function TabPRD() {
           </div>
         )}
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 18 }}>
-          <button
-            className="btn-primary"
-            onClick={generate}
-            disabled={loading || !requirement.trim()}
-            style={{ gap: 8, padding: '10px 22px', fontSize: 14, opacity: (loading || !requirement.trim()) ? 0.6 : 1 }}
-          >
-            {loading ? (
-              <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span className="spinner" style={{ width: 15, height: 15, borderWidth: 2 }} />
-                  Generating PRD…
-                </span>
-                <span style={{ fontSize: 11, fontWeight: 400, opacity: 0.75 }}>~25 seconds</span>
-              </span>
-            ) : (
-              <>
-                <Icons.Sparkle />
-                {prd ? 'Regenerate PRD' : 'Generate PRD'}
-              </>
-            )}
-          </button>
-          {prd && (
+        {gateStatus === 'soft-warn' && (
+          <div style={{
+            marginTop: 14, padding: '10px 14px', background: 'rgba(217,119,6,0.07)',
+            border: '1px solid rgba(217,119,6,0.22)', borderRadius: 'var(--radius-md)',
+            display: 'flex', gap: 10, alignItems: 'flex-start',
+          }}>
+            <span style={{ fontSize: 14, flexShrink: 0, lineHeight: 1.4 }}>⚠️</span>
+            <div>
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: '#D97706', marginBottom: 2 }}>Low-specificity input detected</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                Your requirement is brief or missing product context. The PRD will be generated with a MEDIUM confidence rating and vague sections will be flagged as AI assumptions.
+              </div>
+            </div>
+          </div>
+        )}
+
+        {!showClarification ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 18 }}>
             <button
-              onClick={() => dispatch({ type: 'CLEAR_PRD' })}
-              className="btn-secondary"
-              style={{ padding: '10px 16px', fontSize: 13, gap: 6 }}
+              className="btn-primary"
+              onClick={generate}
+              disabled={loading || !requirement.trim()}
+              style={{ gap: 8, padding: '10px 22px', fontSize: 14, opacity: (loading || !requirement.trim()) ? 0.6 : 1 }}
             >
-              <Icons.Refresh />
-              Clear
+              {loading ? (
+                <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span className="spinner" style={{ width: 15, height: 15, borderWidth: 2 }} />
+                    Generating PRD…
+                  </span>
+                  <span style={{ fontSize: 11, fontWeight: 400, opacity: 0.75 }}>~25 seconds</span>
+                </span>
+              ) : (
+                <>
+                  <Icons.Sparkle />
+                  {prd ? 'Regenerate PRD' : 'Generate PRD'}
+                </>
+              )}
             </button>
-          )}
-        </div>
+            {prd && (
+              <button
+                onClick={() => dispatch({ type: 'CLEAR_PRD' })}
+                className="btn-secondary"
+                style={{ padding: '10px 16px', fontSize: 13, gap: 6 }}
+              >
+                <Icons.Refresh />
+                Clear
+              </button>
+            )}
+          </div>
+        ) : (
+          <div style={{ marginTop: 18 }}>
+            <button
+              onClick={() => { setShowClarification(false); setGateStatus('idle'); }}
+              className="btn-secondary"
+              style={{ padding: '9px 16px', fontSize: 13 }}
+            >
+              ← Edit requirement
+            </button>
+          </div>
+        )}
       </div>
+
+      {/* ── Clarification card (shown when gate blocks) ── */}
+      {showClarification && (
+        <div className="animate-fade-in" style={{
+          background: 'var(--bg-surface)', border: '1px solid rgba(217,119,6,0.3)',
+          borderRadius: 'var(--radius-xl)', padding: '24px', marginBottom: 28,
+          boxShadow: 'var(--shadow-sm)',
+        }}>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', marginBottom: 20 }}>
+            <span style={{ fontSize: 22, lineHeight: 1 }}>⚠️</span>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 4 }}>
+                Your requirement needs a bit more context
+              </div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.6 }}>
+                To generate a useful PRD, please answer the three questions below. Your answers will be merged with your original requirement.
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {([
+              { label: '1. Who is the primary user?', val: clarPrimaryUser, set: setClarPrimaryUser, placeholder: 'e.g. Restaurant owners, mobile shoppers aged 25–45' },
+              { label: '2. What problem are they trying to solve?', val: clarProblem, set: setClarProblem, placeholder: 'e.g. They struggle to track inventory manually and lose revenue from stockouts' },
+              { label: '3. What does success look like for this feature?', val: clarSuccess, set: setClarSuccess, placeholder: 'e.g. 30% reduction in support tickets, checkout completion rate above 80%' },
+            ] as const).map(({ label, val, set, placeholder }) => (
+              <div key={label}>
+                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                  {label}
+                </label>
+                <input
+                  value={val}
+                  onChange={e => set(e.target.value)}
+                  placeholder={placeholder}
+                  style={{
+                    width: '100%', padding: '10px 12px',
+                    background: 'var(--bg-raised)', border: '1px solid var(--border-default)',
+                    borderRadius: 'var(--radius-md)', fontSize: 13.5, color: 'var(--text-primary)',
+                    fontFamily: 'var(--font-body)', outline: 'none',
+                    transition: 'border-color 0.15s, box-shadow 0.15s',
+                  }}
+                  onFocus={e => { e.currentTarget.style.borderColor = 'var(--accent)'; e.currentTarget.style.boxShadow = '0 0 0 3px var(--accent-dim)'; }}
+                  onBlur={e => { e.currentTarget.style.borderColor = 'var(--border-default)'; e.currentTarget.style.boxShadow = 'none'; }}
+                />
+              </div>
+            ))}
+          </div>
+
+          <div style={{ marginTop: 20 }}>
+            <button
+              className="btn-primary"
+              onClick={generateWithClarification}
+              disabled={loading || (!clarPrimaryUser.trim() && !clarProblem.trim() && !clarSuccess.trim())}
+              style={{
+                gap: 8, padding: '10px 22px', fontSize: 14,
+                opacity: (loading || (!clarPrimaryUser.trim() && !clarProblem.trim() && !clarSuccess.trim())) ? 0.6 : 1,
+              }}
+            >
+              {loading ? (
+                <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span className="spinner" style={{ width: 15, height: 15, borderWidth: 2 }} />
+                    Generating PRD…
+                  </span>
+                  <span style={{ fontSize: 11, fontWeight: 400, opacity: 0.75 }}>~25 seconds</span>
+                </span>
+              ) : (
+                <>
+                  <Icons.Sparkle />
+                  Generate PRD with this context
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ── PRD Output ── */}
       {prd && (
@@ -422,6 +623,9 @@ export default function TabPRD() {
               </button>
             </div>
           </div>
+
+          {/* Confidence badge */}
+          <ConfidenceBadge level={confidenceLevel} />
 
           {/* Executive Summary */}
           <div style={{
@@ -600,6 +804,7 @@ export default function TabPRD() {
           {/* Target Users */}
           {prd.target_users?.length > 0 && (
             <Section title="Target Users & Personas" icon={<Icons.Users />} count={prd.target_users.length}>
+              {(confidenceLevel === 'medium' || confidenceLevel === 'low') && <AssumptionFlag />}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 12 }}>
                 {prd.target_users.map((u, i) => (
                   <div key={i} style={{
@@ -659,6 +864,7 @@ export default function TabPRD() {
           {/* Functional Requirements */}
           {prd.functional_requirements?.length > 0 && (
             <Section title="Functional Requirements" icon={<Icons.FileText />} count={prd.functional_requirements.length} defaultOpen={false}>
+              {(confidenceLevel === 'medium' || confidenceLevel === 'low') && <AssumptionFlag />}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {prd.functional_requirements.map((r: PRDFunctionalReq) => (
                   <div key={r.id} style={{
@@ -711,6 +917,7 @@ export default function TabPRD() {
           {/* Non-Functional Requirements */}
           {prd.non_functional_requirements?.length > 0 && (
             <Section title="Non-Functional Requirements" icon={<Icons.Shield />} count={prd.non_functional_requirements.length} defaultOpen={false}>
+              {(confidenceLevel === 'medium' || confidenceLevel === 'low') && <AssumptionFlag />}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: 10 }}>
                 {prd.non_functional_requirements.map((r, i) => (
                   <div key={i} style={{
@@ -799,6 +1006,7 @@ export default function TabPRD() {
             );
             return (
               <Section title="Success Metrics & KPIs" icon={<Icons.BarChart />} count={prd.success_metrics.length}>
+                {(confidenceLevel === 'medium' || confidenceLevel === 'low') && <AssumptionFlag />}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                   {userDefined.length > 0 && (
                     <div>
