@@ -156,6 +156,8 @@ export interface RoadmapItem {
   key_output?: string;       // Later horizon
   dependency?: string;       // Later horizon
   strategic_bet?: string;    // Later horizon
+  // Capacity tracking
+  effortDays?: number;            // person-days derived from RICE effort at generation time
   // Legacy optional fields
   backend_effort_weeks?: number;
   frontend_effort_weeks?: number;

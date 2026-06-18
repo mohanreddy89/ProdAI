@@ -178,17 +178,33 @@ export function buildRoadmapPrompt(
   recommendations: Recommendation[],
   sprintWeeks: number,
   teamMembers: number,
-  _quarters: number   // kept for API compat; always 3 horizons now
+  _quarters: number,   // kept for API compat; always 3 horizons now
+  capacityDays?: number
 ): { system: string; user: string } {
   const total = recommendations.length;
   const third = Math.ceil(total / 3);
+  const nowCap  = capacityDays ?? sprintWeeks * teamMembers * 5;
+  const nextCap = nowCap * 3;
+
+  // Capacity-aware pre-assignment: sort by RICE score, fill Now first
+  const sorted = [...recommendations].sort((a, b) => (b.rice_score ?? 0) - (a.rice_score ?? 0));
+  let nowUsed = 0, nextUsed = 0;
+
+  const capacityAssigned = sorted.map(r => {
+    const days = r.effort * 20;
+    let horizon: 'Now' | 'Next' | 'Later';
+    if (nowUsed + days <= nowCap)   { horizon = 'Now';  nowUsed  += days; }
+    else if (nextUsed + days <= nextCap) { horizon = 'Next'; nextUsed += days; }
+    else                            { horizon = 'Later'; }
+    return { r, horizon, days };
+  });
 
   // Pre-assign horizon so AI cannot change it
   const assigned = recommendations.map((r, i) => {
-    let horizon: 'Now' | 'Next' | 'Later';
-    if (i < third)          horizon = 'Now';
-    else if (i < third * 2) horizon = 'Next';
-    else                    horizon = 'Later';
+    // Find the capacity-aware assignment for this rec
+    const ca = capacityAssigned.find(x => x.r === r);
+    const horizon: 'Now' | 'Next' | 'Later' = ca ? ca.horizon
+      : (i < third ? 'Now' : i < third * 2 ? 'Next' : 'Later');
 
     // Map legacy priority → P-tier
     const pMap: Record<string, string> = { Critical: 'P0', High: 'P1', Medium: 'P2', Low: 'P3' };
@@ -208,11 +224,12 @@ export function buildRoadmapPrompt(
   return {
     system: 'You are a product roadmap AI. Respond with valid JSON array only. No markdown fences.',
     user: `Build a Now / Next / Later product roadmap from these pre-assigned items.
-Team: ${teamMembers} people · ${sprintWeeks}-week sprints.
+Team: ${teamMembers} people · ${sprintWeeks}-week sprints · ${nowCap} person-days capacity for Now · ${nextCap} person-days capacity for Next.
 
 ITEMS (horizon is fixed — do not change it):
 ${recLines}
 
+CAPACITY: Now = ${nowCap} person-days, Next = ${nextCap} person-days. Each person-month effort = 20 person-days.
 EFFORT GUIDE:  S = 1–3 days  |  M = 1–2 weeks  |  L = 2–4 weeks  |  XL = 1+ month
 PRIORITY GUIDE: P0 = ship now or revenue at risk | P1 = this quarter | P2 = can move | P3 = nice to have
 

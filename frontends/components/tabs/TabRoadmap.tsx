@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { aiApi } from '@/lib/api';
 import { buildRoadmapPrompt, extractJson } from '@/lib/prompts';
@@ -58,6 +58,112 @@ function FieldRow({ label, children }: { label: string; children: React.ReactNod
   );
 }
 
+// ── Capacity helpers ──────────────────────────────────────────────────────────
+function effortDaysFromSize(size?: string): number {
+  if (size === 'S') return 5;
+  if (size === 'L') return 60;
+  if (size === 'XL') return 100;
+  return 20; // M default
+}
+
+function priorityWeight(p: string): number {
+  if (p === 'P0' || p === 'Critical') return 4;
+  if (p === 'P1' || p === 'High')     return 3;
+  if (p === 'P2' || p === 'Medium')   return 2;
+  return 1;
+}
+
+type LocalItem = RoadmapItem & { _forceHorizon?: 'Now' | 'Next' | 'Later' };
+
+function distribute(
+  items: LocalItem[],
+  nowCapacity: number
+): {
+  horizonMap: Record<'Now' | 'Next' | 'Later', LocalItem[]>;
+  nowUsed: number;
+  nextUsed: number;
+  autoMoved: Set<string>;
+} {
+  const nextCapacity = nowCapacity * 3;
+  const forced  = items.filter(i => i._forceHorizon);
+  const free    = items.filter(i => !i._forceHorizon)
+    .sort((a, b) => priorityWeight(b.priority) - priorityWeight(a.priority));
+
+  const now: LocalItem[] = [], next: LocalItem[] = [], later: LocalItem[] = [];
+  let nowUsed = 0, nextUsed = 0;
+  const autoMoved = new Set<string>();
+
+  // Forced items go exactly where user placed them
+  for (const item of forced) {
+    const days = item.effortDays ?? effortDaysFromSize(item.effort_size);
+    if (item._forceHorizon === 'Now')        { now.push(item);   nowUsed  += days; }
+    else if (item._forceHorizon === 'Next')  { next.push(item);  nextUsed += days; }
+    else                                      { later.push(item); }
+  }
+
+  // Auto-distribute free items by capacity
+  for (const item of free) {
+    const days = item.effortDays ?? effortDaysFromSize(item.effort_size);
+    if (nowUsed + days <= nowCapacity) {
+      now.push(item); nowUsed += days;
+    } else if (nextUsed + days <= nextCapacity) {
+      next.push(item); nextUsed += days;
+    } else {
+      later.push(item);
+    }
+  }
+
+  // Flag the top-priority item that couldn't fit in Now (effort > full capacity)
+  const topItem = free[0];
+  if (topItem) {
+    const topDays = topItem.effortDays ?? effortDaysFromSize(topItem.effort_size);
+    if (topDays > nowCapacity && !now.some(i => i.feature === topItem.feature)) {
+      autoMoved.add(topItem.feature);
+    }
+  }
+  // Also flag if forced items pushed Now over capacity — find lowest-priority non-forced
+  if (nowUsed > nowCapacity) {
+    const moveable = now.filter(i => !i._forceHorizon)
+      .sort((a, b) => priorityWeight(a.priority) - priorityWeight(b.priority));
+    if (moveable.length) autoMoved.add(moveable[0].feature);
+  }
+
+  return { horizonMap: { Now: now, Next: next, Later: later }, nowUsed, nextUsed, autoMoved };
+}
+
+// ── Capacity bar ──────────────────────────────────────────────────────────────
+function CapacityBar({ used, total, isLater }: { used: number; total: number; isLater?: boolean }) {
+  if (isLater) return null; // Later has no fixed capacity limit
+
+  const ratio  = total > 0 ? used / total : 0;
+  const over   = used > total;
+  const near   = ratio >= 0.75 && !over;
+  const color  = over ? '#DC2626' : near ? '#D97706' : '#059669';
+  const barBg  = over ? 'rgba(220,38,38,0.12)' : near ? 'rgba(217,119,6,0.1)' : 'rgba(5,150,105,0.1)';
+  const status = over ? '✗ Over capacity' : near ? '⚠ Near capacity' : '✓ Feasible';
+  const fillPct = Math.min(ratio * 100, 100);
+
+  return (
+    <div style={{
+      background: barBg, border: `1px solid ${color}33`,
+      borderRadius: 8, padding: '8px 12px', marginBottom: 10,
+    }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 }}>
+        <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600 }}>
+          {used} / {total} person-days
+        </span>
+        <span style={{ fontSize: 11, fontWeight: 700, color }}>{status}</span>
+      </div>
+      <div style={{ height: 5, borderRadius: 3, background: 'var(--border-default)', overflow: 'hidden' }}>
+        <div style={{
+          height: '100%', borderRadius: 3, background: color,
+          width: `${fillPct}%`, transition: 'width 0.35s ease',
+        }} />
+      </div>
+    </div>
+  );
+}
+
 // ── Now / Next / Later config ─────────────────────────────────────────────────
 const HORIZONS = ['Now', 'Next', 'Later'] as const;
 type Horizon = typeof HORIZONS[number];
@@ -75,13 +181,6 @@ function toHorizon(q: string): Horizon {
   return 'Later';
 }
 
-// Map sequential index (0-based) to a horizon, cycling Now→Next→Later
-function indexToHorizon(i: number, total: number): Horizon {
-  const third = Math.ceil(total / 3);
-  if (i < third)         return 'Now';
-  if (i < third * 2)     return 'Next';
-  return 'Later';
-}
 
 export default function TabRoadmap() {
   const { state, dispatch } = useApp();
@@ -89,6 +188,31 @@ export default function TabRoadmap() {
   const [teamMembers,  setTeamMembers]  = useState(4);
   const [loading, setLoading] = useState(false);
   const [error,   setError]   = useState('');
+
+  /* ── local roadmap items (flat list, mutable for manual moves) ── */
+  const [localItems, setLocalItems] = useState<LocalItem[]>([]);
+  const [dismissed, setDismissed]   = useState<Set<string>>(new Set());
+
+  /* ── sync from global state whenever a new roadmap is generated ── */
+  useEffect(() => {
+    if (!state.roadmap.length) return;
+    setLocalItems(state.roadmap.map(item => ({ ...item })));
+    setDismissed(new Set());
+  }, [state.roadmap]);
+
+  /* ── derived capacity values (recomputed every render — no state needed) ── */
+  const capacityDays = sprintWeeks * teamMembers * 5;
+  const { horizonMap, nowUsed, nextUsed, autoMoved } = useMemo(
+    () => distribute(localItems, capacityDays),
+    [localItems, capacityDays]
+  );
+
+  /* ── manual move helper ── */
+  function moveItem(feature: string, to: Horizon | null) {
+    setLocalItems(prev => prev.map(item =>
+      item.feature === feature ? { ...item, _forceHorizon: to ?? undefined } : item
+    ));
+  }
 
   if (!state.recommendations.length) {
     return (
@@ -109,27 +233,34 @@ export default function TabRoadmap() {
 
   async function generateRoadmap() {
     setError(''); setLoading(true);
+    const capDays = sprintWeeks * teamMembers * 5;
     try {
-      const { system, user } = buildRoadmapPrompt(state.recommendations, sprintWeeks, teamMembers, 3);
+      const { system, user } = buildRoadmapPrompt(state.recommendations, sprintWeeks, teamMembers, 3, capDays);
       const { content } = await aiApi.chat(
         [{ role: 'system', content: system }, { role: 'user', content: user }],
         0.0
       );
-      let roadmap = extractJson(content);
+      let roadmap: RoadmapItem[] = extractJson(content);
       if (!Array.isArray(roadmap)) throw new Error('Expected an array of roadmap items');
 
-      // Map items to Now / Next / Later
-      roadmap = roadmap.map((item: any, i: number) => {
-        const horizon = indexToHorizon(i, roadmap.length);
-        return {
-          ...item,
-          quarter:     horizon,
-          phase_theme: HORIZON_META[horizon].theme,
-          month:       HORIZON_META[horizon].timeLabel,
-        };
+      // Annotate each item with effortDays from the matching recommendation
+      const sortedRecs = [...state.recommendations].sort((a, b) => (b.rice_score ?? 0) - (a.rice_score ?? 0));
+      const annotated: LocalItem[] = roadmap.map(item => {
+        const rec = sortedRecs.find(r => r.feature === item.feature);
+        const effortDays = rec ? rec.effort * 20 : effortDaysFromSize(item.effort_size);
+        return { ...item, effortDays };
       });
 
-      dispatch({ type: 'SET_ROADMAP', roadmap });
+      // Capacity-aware distribution (post-process AI result)
+      const { horizonMap: hm } = distribute(annotated, capDays);
+      const redistributed: LocalItem[] = [
+        ...hm.Now.map(i   => ({ ...i, quarter: 'Now',   phase_theme: HORIZON_META['Now'].theme,   month: HORIZON_META['Now'].timeLabel })),
+        ...hm.Next.map(i  => ({ ...i, quarter: 'Next',  phase_theme: HORIZON_META['Next'].theme,  month: HORIZON_META['Next'].timeLabel })),
+        ...hm.Later.map(i => ({ ...i, quarter: 'Later', phase_theme: HORIZON_META['Later'].theme, month: HORIZON_META['Later'].timeLabel })),
+      ];
+
+      dispatch({ type: 'SET_ROADMAP', roadmap: redistributed });
+      // localItems + dismissed will be reset via the useEffect above
     } catch (e: any) {
       setError(e.message || 'Roadmap generation failed');
     } finally {
@@ -137,13 +268,7 @@ export default function TabRoadmap() {
     }
   }
 
-  const roadmap: RoadmapItem[] = state.roadmap;
-
-  // Build horizon buckets (normalise legacy Q values)
-  const horizonMap: Record<Horizon, RoadmapItem[]> = { Now: [], Next: [], Later: [] };
-  roadmap.forEach(item => {
-    horizonMap[toHorizon(item.quarter)].push(item);
-  });
+  const roadmap = localItems.length ? localItems : state.roadmap;
 
   // ── Exports ───────────────────────────────────────────────────────────────
   function exportCSV() {
@@ -183,17 +308,46 @@ export default function TabRoadmap() {
 
       {/* Config */}
       <div className="card" style={{ marginBottom: 20 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,1fr)', gap: 16, marginBottom: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,1fr)', gap: 16, marginBottom: 12 }}>
           <div>
-            <label className="label">Sprint length</label>
-            <input type="number" className="input" min={1} max={4} value={sprintWeeks}
-              onChange={e => setSprintWeeks(Number(e.target.value))} />
+            <label className="label">Sprint length (weeks)</label>
+            <input type="number" className="input" min={1} max={12} value={sprintWeeks}
+              onChange={e => setSprintWeeks(Math.max(1, Number(e.target.value)))} />
           </div>
           <div>
             <label className="label">Team members</label>
-            <input type="number" className="input" min={1} max={20} value={teamMembers}
-              onChange={e => setTeamMembers(Number(e.target.value))} />
+            <input type="number" className="input" min={1} max={50} value={teamMembers}
+              onChange={e => setTeamMembers(Math.max(1, Number(e.target.value)))} />
           </div>
+        </div>
+        {/* Capacity summary row */}
+        <div style={{
+          display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap',
+          padding: '8px 12px', marginBottom: 14,
+          background: 'var(--bg-raised)', borderRadius: 8,
+          border: '1px solid var(--border-subtle)',
+          fontSize: 12,
+        }}>
+          <span style={{ color: 'var(--text-muted)' }}>
+            {sprintWeeks}w × {teamMembers} engineers × 5 days =
+          </span>
+          <span style={{ fontWeight: 700, color: 'var(--accent)', fontSize: 13 }}>
+            {capacityDays} person-days
+          </span>
+          <span style={{ color: 'var(--border-default)' }}>|</span>
+          <span style={{ color: 'var(--text-muted)' }}>Now cap:</span>
+          <span style={{ fontWeight: 600, color: '#059669' }}>{capacityDays} pd</span>
+          <span style={{ color: 'var(--text-muted)' }}>Next cap:</span>
+          <span style={{ fontWeight: 600, color: '#5B4CF5' }}>{capacityDays * 3} pd</span>
+          {localItems.length > 0 && (
+            <span style={{
+              marginLeft: 'auto', fontSize: 11, fontWeight: 600,
+              background: 'var(--accent-dim)', padding: '2px 8px', borderRadius: 99,
+              color: 'var(--accent)',
+            }}>
+              ↺ Updating in real time
+            </span>
+          )}
         </div>
         {error && (
           <div style={{
@@ -226,8 +380,11 @@ export default function TabRoadmap() {
           {/* ── Now / Next / Later summary cards ──────────────────────────── */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 20 }}>
             {HORIZONS.map(h => {
-              const items = horizonMap[h];
-              const meta  = HORIZON_META[h];
+              const items      = horizonMap[h];
+              const meta       = HORIZON_META[h];
+              const usedDays   = h === 'Now' ? nowUsed : h === 'Next' ? nextUsed : 0;
+              const totalCapDays = h === 'Now' ? capacityDays : h === 'Next' ? capacityDays * 3 : 0;
+              const overCap    = totalCapDays > 0 && usedDays > totalCapDays;
               return (
                 <div key={h} style={{
                   background: meta.bg, border: `1px solid ${meta.border}`,
@@ -247,7 +404,17 @@ export default function TabRoadmap() {
                   <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 2 }}>
                     feature{items.length !== 1 ? 's' : ''}
                   </div>
-                  <div style={{ fontSize: 11, color: meta.color, fontWeight: 600, marginTop: 6 }}>
+                  {/* Capacity line for Now / Next */}
+                  {h !== 'Later' && (
+                    <div style={{
+                      fontSize: 11, fontWeight: 700, marginTop: 6,
+                      color: overCap ? 'var(--red)' : usedDays > totalCapDays * 0.85 ? '#d97706' : '#059669',
+                    }}>
+                      {usedDays} / {totalCapDays} pd
+                      {overCap && <span style={{ marginLeft: 4 }}>⚠ over</span>}
+                    </div>
+                  )}
+                  <div style={{ fontSize: 11, color: meta.color, fontWeight: 600, marginTop: h === 'Later' ? 6 : 2 }}>
                     {meta.timeLabel}
                   </div>
                 </div>
@@ -304,6 +471,14 @@ export default function TabRoadmap() {
                   </span>
                 </div>
 
+                {/* Capacity bar (Now / Next only) */}
+                {h !== 'Later' && (
+                  <CapacityBar
+                    used={h === 'Now' ? nowUsed : nextUsed}
+                    total={h === 'Now' ? capacityDays : capacityDays * 3}
+                  />
+                )}
+
                 {/* Strategy objective */}
                 {strategySample && (
                   <div style={{
@@ -320,10 +495,11 @@ export default function TabRoadmap() {
                 {/* Feature cards */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   {items.map((item, i) => {
-                    const pColor = PRIORITY_COLOR[item.priority] || 'var(--text-muted)';
-                    const pBg    = PRIORITY_BG[item.priority]    || 'var(--bg-elevated)';
-                    const eColor = EFFORT_COLOR[item.effort_size ?? ''] || meta.color;
-                    const isLater = h === 'Later';
+                    const pColor      = PRIORITY_COLOR[item.priority] || 'var(--text-muted)';
+                    const pBg         = PRIORITY_BG[item.priority]    || 'var(--bg-elevated)';
+                    const eColor      = EFFORT_COLOR[item.effort_size ?? ''] || meta.color;
+                    const isLater     = h === 'Later';
+                    const wasAutoMoved = autoMoved.has(item.feature) && !dismissed.has(item.feature);
 
                     return (
                       <div key={i} style={{
@@ -343,9 +519,34 @@ export default function TabRoadmap() {
                           (e.currentTarget as HTMLDivElement).style.transform = 'none';
                         }}
                       >
+                        {/* Auto-move notice */}
+                        {wasAutoMoved && (
+                          <div style={{
+                            display: 'flex', alignItems: 'center', gap: 8,
+                            padding: '6px 12px',
+                            background: 'rgba(217,119,6,0.08)',
+                            borderBottom: '1px solid rgba(217,119,6,0.2)',
+                            fontSize: 11, color: '#d97706',
+                          }}>
+                            <span style={{ flex: 1 }}>
+                              ⚡ Auto-moved here — capacity exceeded in the previous horizon
+                            </span>
+                            <button
+                              onClick={() => setDismissed(prev => new Set([...prev, item.feature]))}
+                              style={{
+                                background: 'none', border: 'none', cursor: 'pointer',
+                                color: '#d97706', fontSize: 13, lineHeight: 1, padding: '0 2px',
+                              }}
+                              title="Dismiss notice"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        )}
+
                         {/* Card header */}
                         <div style={{
-                          display: 'flex', alignItems: 'center', gap: 10,
+                          display: 'flex', alignItems: 'center', gap: 8,
                           flexWrap: 'wrap',
                           padding: '12px 16px 10px',
                           borderBottom: '1px solid var(--border-subtle)',
@@ -354,6 +555,46 @@ export default function TabRoadmap() {
                           <span style={{ fontWeight: 800, fontSize: 13.5, color: 'var(--text-primary)', flex: 1, minWidth: 0 }}>
                             {item.feature}
                           </span>
+                          {/* Manual override indicator */}
+                          {item._forceHorizon && (
+                            <span style={{
+                              fontSize: 9.5, fontWeight: 700, padding: '1px 6px', borderRadius: 99,
+                              background: 'rgba(124,58,237,0.1)', color: '#7C3AED',
+                              border: '1px solid rgba(124,58,237,0.25)', whiteSpace: 'nowrap',
+                            }}>
+                              manual
+                            </span>
+                          )}
+                          {/* Move buttons */}
+                          <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                            {(['Now', 'Next', 'Later'] as const).filter(t => t !== h).map(target => (
+                              <button key={target}
+                                onClick={() => moveItem(item.feature, target)}
+                                style={{
+                                  fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 6,
+                                  background: 'transparent', color: 'var(--text-muted)',
+                                  border: '1px solid var(--border-subtle)', cursor: 'pointer',
+                                  lineHeight: 1.4,
+                                }}
+                              >
+                                → {target}
+                              </button>
+                            ))}
+                            {item._forceHorizon && (
+                              <button
+                                onClick={() => moveItem(item.feature, null)}
+                                title="Reset to auto position"
+                                style={{
+                                  fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 6,
+                                  background: 'rgba(255,71,87,0.08)', color: 'var(--red)',
+                                  border: '1px solid rgba(255,71,87,0.25)', cursor: 'pointer',
+                                  lineHeight: 1.4,
+                                }}
+                              >
+                                ↺
+                              </button>
+                            )}
+                          </div>
                           {/* Priority badge */}
                           <span style={{
                             fontSize: 11, fontWeight: 700, padding: '2px 9px', borderRadius: 99,
