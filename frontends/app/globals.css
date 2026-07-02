@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -54,7 +54,7 @@
   --radius-2xl:     24px;
 
   /* Fonts */
-  --font-display:   'Inter', system-ui, sans-serif;
+  --font-display:   'Outfit', system-ui, sans-serif;
   --font-body:      'Inter', system-ui, sans-serif;
   --font-mono:      'JetBrains Mono', 'Fira Code', monospace;
 
@@ -81,15 +81,15 @@
   body {
     background: var(--bg-base);
     color: var(--text-primary);
-    font-size: 13.5px;
-    line-height: 1.5;
+    font-size: 14px;
+    line-height: 1.55;
   }
 
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-display);
     font-weight: 700;
-    line-height: 1.2;
-    letter-spacing: -0.025em;
+    line-height: 1.18;
+    letter-spacing: -0.03em;
     color: var(--text-primary);
   }
 
@@ -382,18 +382,18 @@
   .step-num.idle   { background: var(--bg-elevated); color: var(--text-muted); border: 1.5px solid var(--border-default); }
 
   /* ── Divider ── */
-  .divider { height: 1px; background: var(--border-subtle); margin: 20px 0; }
+  .divider { height: 1px; background: var(--border-subtle); margin: 28px 0; }
 
   /* ── Page header ── */
-  .page-header { margin-bottom: 28px; }
+  .page-header { margin-bottom: 36px; }
   .page-header h1 {
-    font-size: 22px;
+    font-size: 26px;
     font-weight: 700;
     color: var(--text-primary);
-    letter-spacing: -0.03em;
-    margin-bottom: 4px;
+    letter-spacing: -0.035em;
+    margin-bottom: 6px;
   }
-  .page-header p { font-size: 13.5px; color: var(--text-secondary); line-height: 1.5; }
+  .page-header p { font-size: 14px; color: var(--text-secondary); line-height: 1.55; }
 
   /* ── Section title ── */
   .section-title {
@@ -456,10 +456,69 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 40px 24px;
+    padding: 64px 32px;
     color: var(--text-muted);
     text-align: center;
+    gap: 20px;
+  }
+  .empty-state-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 14px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-default);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+  }
+  .empty-state-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text-secondary);
+    font-family: var(--font-display);
+    letter-spacing: -0.025em;
+    margin-bottom: 4px;
+  }
+  .empty-state-desc {
+    font-size: 13.5px;
+    color: var(--text-muted);
+    max-width: 320px;
+    line-height: 1.65;
+    text-align: center;
+  }
+
+  /* ── Score badge (Aligno-style numeric indicator) ── */
+  .score-badge {
+    display: inline-flex;
+    align-items: center;
     gap: 10px;
+    padding: 8px 14px 8px 10px;
+    border-radius: 10px;
+  }
+  .score-badge-num {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.04em;
+    line-height: 1;
+    font-family: var(--font-display);
+  }
+  .score-badge-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .score-badge-category {
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.6;
+  }
+  .score-badge-label {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
   }
 }
 
@@ -597,26 +656,25 @@
 .ai-status-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 16px;
-  background: linear-gradient(90deg, rgba(91,76,245,0.06) 0%, rgba(5,150,105,0.04) 100%);
-  border: 1px solid rgba(91,76,245,0.16);
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--green-dim);
+  border: 1px solid rgba(5,150,105,0.22);
   border-radius: var(--radius-lg);
-  margin-bottom: 20px;
-  font-size: 12.5px;
+  margin-bottom: 24px;
+  font-size: 13px;
   font-weight: 500;
-  color: var(--text-secondary);
+  color: var(--green);
   position: relative;
   overflow: hidden;
 }
-.ai-status-bar::after {
+.ai-status-bar::before {
   content: '';
   position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, transparent 0%, rgba(91,76,245,0.05) 50%, transparent 100%);
-  background-size: 200% 100%;
-  animation: badgeShimmer 3s ease-in-out infinite;
-  pointer-events: none;
+  left: 0; top: 0; bottom: 0;
+  width: 3px;
+  background: var(--green);
+  border-radius: 0 2px 2px 0;
 }
 
 /* ─── Quarter badge ──────────────────────────────────────────────────────────── */
@@ -692,11 +750,12 @@
   background: var(--accent-dim);
 }
 .rice-stat-val {
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 800;
   color: var(--accent);
-  letter-spacing: -0.03em;
-  line-height: 1.1;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  font-family: var(--font-display);
 }
 .rice-stat-label {
   font-size: 10px;

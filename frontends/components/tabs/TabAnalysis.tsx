@@ -70,15 +70,26 @@ export default function TabAnalysis() {
   if (total === 0) {
     return (
       <div className="animate-fade-up">
-        <div className="page-header"><h1>AI Analysis</h1></div>
+        <div className="page-header">
+          <h1>AI Analysis</h1>
+          <p>Surface themes, pain points, and priorities from your customer data</p>
+        </div>
         <div className="empty-state">
-          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-          </svg>
-          <div>
-            <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>No data yet</div>
-            <div style={{ fontSize: 13 }}>Add feedback or Jira tickets in the <strong style={{ color: 'var(--accent)' }}>Input Data</strong> tab first.</div>
+          <div className="empty-state-icon">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/>
+              <line x1="6" y1="20" x2="6" y2="14"/><line x1="2" y1="20" x2="22" y2="20"/>
+            </svg>
           </div>
+          <div>
+            <div className="empty-state-title">No data to analyse yet</div>
+            <div className="empty-state-desc">
+              Add customer feedback or Jira tickets in Input Data, then run AI analysis to surface themes, pain points, and strategic priorities.
+            </div>
+          </div>
+          <button className="btn-primary" onClick={() => dispatch({ type: 'SET_TAB', tab: 1 })}>
+            Go to Input Data
+          </button>
         </div>
       </div>
     );
@@ -185,19 +196,47 @@ export default function TabAnalysis() {
 
           {/* Confidence badge */}
           {(r as any).data_confidence !== undefined && (
-            <div style={{ marginBottom: 16, display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ marginBottom: 20, display: 'flex', alignItems: 'center', gap: 14 }}>
               <div style={{
-                display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 14px',
-                borderRadius: 100, border: `1px solid ${confidenceColor((r as any).data_confidence)}33`,
-                background: `${confidenceColor((r as any).data_confidence)}11`,
+                display: 'inline-flex', alignItems: 'center', gap: 10,
+                padding: '8px 14px 8px 10px', borderRadius: 10,
+                background: `${confidenceColor((r as any).data_confidence)}0d`,
+                border: `1px solid ${confidenceColor((r as any).data_confidence)}30`,
               }}>
-                <div style={{ width: 7, height: 7, borderRadius: '50%', background: confidenceColor((r as any).data_confidence) }} />
-                <span style={{ fontSize: 12, fontWeight: 700, color: confidenceColor((r as any).data_confidence) }}>
-                  {(r as any).data_confidence}% Confidence
-                </span>
+                <div style={{
+                  width: 38, height: 38, borderRadius: 8, flexShrink: 0,
+                  background: `${confidenceColor((r as any).data_confidence)}18`,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                }}>
+                  <span style={{
+                    fontSize: 15, fontWeight: 800,
+                    color: confidenceColor((r as any).data_confidence),
+                    fontFamily: 'var(--font-display)',
+                    letterSpacing: '-0.04em',
+                  }}>
+                    {(r as any).data_confidence}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                  <span style={{
+                    fontSize: 9.5, fontWeight: 700, letterSpacing: '0.08em',
+                    textTransform: 'uppercase',
+                    color: confidenceColor((r as any).data_confidence), opacity: 0.65,
+                  }}>
+                    Data
+                  </span>
+                  <span style={{
+                    fontSize: 12, fontWeight: 700, letterSpacing: '-0.01em',
+                    color: confidenceColor((r as any).data_confidence),
+                  }}>
+                    Confidence
+                  </span>
+                </div>
               </div>
               {(r as any).data_confidence_reason && (
-                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{(r as any).data_confidence_reason}</span>
+                <span style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.5, maxWidth: 340 }}>
+                  {(r as any).data_confidence_reason}
+                </span>
               )}
             </div>
           )}

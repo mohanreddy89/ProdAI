@@ -115,10 +115,12 @@ function Chip({ label, color, bg, border }: { label: string; color: string; bg: 
   return (
     <span style={{
       display: 'inline-flex', alignItems: 'center', gap: 5,
-      padding: '3px 10px', borderRadius: 100,
-      fontSize: 11, fontWeight: 600,
+      padding: '3px 10px 3px 8px', borderRadius: 6,
+      fontSize: 11.5, fontWeight: 600,
       color, background: bg, border: `1px solid ${border}`,
+      letterSpacing: '-0.01em',
     }}>
+      <span style={{ width: 5, height: 5, borderRadius: '50%', background: color, flexShrink: 0 }} />
       {label}
     </span>
   );
@@ -339,7 +341,7 @@ function DashboardInner() {
           </div>
 
           <main style={{ flex: 1, overflowY: 'auto', background: 'var(--bg-base)' }}>
-            <div style={{ maxWidth: 960, margin: '0 auto', padding: '28px 32px' }}>
+            <div style={{ maxWidth: 960, margin: '0 auto', padding: '36px 40px' }}>
               <WorkflowShell>
                 <TabErrorBoundary key={state.activeTab}>
                   <div className="tab-content-enter">

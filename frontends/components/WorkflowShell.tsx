@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, ReactNode } from 'react';
+import { useState, useEffect, ReactNode, Fragment } from 'react';
 import { useWorkflow } from '@/contexts/WorkflowContext';
 import { useApp } from '@/contexts/AppContext';
 
@@ -40,55 +40,90 @@ function isStageCompleted(
   }
 }
 
-// ── Stage dot ─────────────────────────────────────────────────────────────────
+// ── Stage stepper ─────────────────────────────────────────────────────────────
 
 type DotState = 'completed' | 'current' | 'locked';
 
-function StageDot({
-  label,
-  dotState,
-  isLast,
-  onClick,
+function WorkflowStepper({
+  stages,
+  getDotState,
+  goToTab,
 }: {
-  label: string;
-  dotState: DotState;
-  isLast: boolean;
-  onClick: () => void;
+  stages: StageDefinition[];
+  getDotState: (idx: number) => DotState;
+  goToTab: (tab: number) => void;
 }) {
-  const dotCls =
-    dotState === 'completed'
-      ? 'bg-emerald-500 ring-2 ring-emerald-200 cursor-pointer'
-      : dotState === 'current'
-        ? 'bg-violet-600 ring-4 ring-violet-100'
-        : 'bg-gray-200 cursor-pointer hover:bg-gray-300';
-
-  const labelCls =
-    dotState === 'completed'
-      ? 'text-emerald-600 font-medium'
-      : dotState === 'current'
-        ? 'text-violet-700 font-semibold'
-        : 'text-gray-400';
-
-  const lineCls =
-    dotState === 'completed' ? 'bg-emerald-300' : 'bg-gray-200';
-
   return (
-    <div className="flex items-center flex-shrink-0">
-      <div
-        className="flex flex-col items-center gap-1.5"
-        onClick={onClick}
-        style={{ cursor: 'pointer' }}
-        title={`Go to ${label}`}
-      >
-        <div className={`w-3 h-3 rounded-full transition-all duration-300 ${dotCls}`} />
-        <span className={`text-xs whitespace-nowrap transition-colors ${labelCls}`}>{label}</span>
-      </div>
-      {!isLast && (
-        <div
-          className={`h-px flex-shrink-0 mx-1 mb-4 transition-colors duration-300 ${lineCls}`}
-          style={{ width: 44 }}
-        />
-      )}
+    <div style={{ display: 'flex', alignItems: 'flex-start', width: '100%' }}>
+      {stages.map((stage, idx) => {
+        const state = getDotState(idx);
+        const prevCompleted = idx > 0 && getDotState(idx - 1) === 'completed';
+
+        const nodeStyle: React.CSSProperties =
+          state === 'completed'
+            ? { background: 'var(--green)', color: '#fff', boxShadow: '0 0 0 3px rgba(5,150,105,0.15)' }
+            : state === 'current'
+              ? { background: 'var(--accent)', color: '#fff', boxShadow: '0 0 0 4px rgba(91,76,245,0.15)' }
+              : { background: 'var(--bg-elevated)', color: 'var(--text-muted)', border: '1.5px solid var(--border-default)' };
+
+        const labelColor =
+          state === 'current' ? 'var(--accent)' :
+          state === 'completed' ? 'var(--green)' :
+          'var(--text-muted)';
+
+        return (
+          <Fragment key={stage.key}>
+            {/* Connector before this node (except first) */}
+            {idx > 0 && (
+              <div style={{
+                flex: 1,
+                height: 2,
+                alignSelf: 'flex-start',
+                marginTop: 13,
+                background: prevCompleted ? 'var(--green)' : 'var(--border-default)',
+                transition: 'background 0.35s ease',
+                borderRadius: 1,
+              }} />
+            )}
+
+            {/* Stage node */}
+            <div
+              onClick={() => goToTab(stage.tab)}
+              title={`Go to ${stage.label}`}
+              style={{
+                display: 'flex', flexDirection: 'column', alignItems: 'center',
+                gap: 7, cursor: 'pointer', flexShrink: 0,
+              }}
+            >
+              <div style={{
+                width: 28, height: 28, borderRadius: '50%',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 11, fontWeight: 700,
+                transition: 'all 0.25s',
+                ...nodeStyle,
+              }}>
+                {state === 'completed' ? (
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="20 6 9 17 4 12"/>
+                  </svg>
+                ) : (
+                  <span>{idx + 1}</span>
+                )}
+              </div>
+              <span style={{
+                fontSize: 10.5,
+                fontWeight: state === 'current' ? 700 : state === 'completed' ? 600 : 400,
+                color: labelColor,
+                whiteSpace: 'nowrap',
+                transition: 'color 0.2s',
+                letterSpacing: state === 'current' ? '-0.01em' : '0',
+              }}>
+                {stage.label}
+              </span>
+            </div>
+          </Fragment>
+        );
+      })}
     </div>
   );
 }
@@ -97,16 +132,21 @@ function StageDot({
 
 function ResumeBanner({ onResume }: { onResume: () => void }) {
   return (
-    <div className="flex items-center justify-between rounded-xl border border-violet-100 bg-violet-50 px-4 py-3 mb-5">
-      <div className="flex items-center gap-2 text-sm text-violet-700">
-        <svg className="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+    <div style={{
+      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+      background: 'var(--accent-dim)', border: '1px solid var(--accent-border)',
+      borderRadius: 'var(--radius-lg)', padding: '10px 16px', marginBottom: 20,
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--accent)', fontWeight: 500 }}>
+        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+          <path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
         You have an incomplete workflow session.
       </div>
       <button
         onClick={onResume}
-        className="ml-4 flex-shrink-0 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-violet-700 transition-colors"
+        className="btn-primary"
+        style={{ marginLeft: 16, flexShrink: 0, padding: '5px 14px', fontSize: 12 }}
       >
         Resume
       </button>
@@ -162,36 +202,51 @@ export function WorkflowShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex flex-col">
+    <div style={{ display: 'flex', flexDirection: 'column' }}>
 
       {savedSessionId && (
         <ResumeBanner onResume={() => resumeSession(savedSessionId)} />
       )}
 
-      {/* ── Progress bar ──────────────────────────────────────────────────── */}
-      <div className="bg-white border border-gray-100 rounded-xl shadow-sm px-5 pt-4 pb-3 mb-6">
-        <div className="flex items-center justify-between mb-3">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-50 border border-violet-100 px-3 py-1 text-xs font-medium text-violet-700">
-            <span className="w-1.5 h-1.5 rounded-full bg-violet-500" />
-            Strategic Workflow
-          </span>
-          <span className="text-xs text-gray-400">
-            Step {currentStageIdx + 1} of {STRATEGIC_STAGES.length}
-            {' · '}{STRATEGIC_STAGES[currentStageIdx].label}
+      {/* ── Workflow tracker ──────────────────────────────────────────────── */}
+      <div style={{
+        background: 'var(--bg-surface)',
+        border: '1px solid var(--border-default)',
+        borderRadius: 'var(--radius-xl)',
+        padding: '16px 20px 20px',
+        marginBottom: 28,
+        boxShadow: 'var(--shadow-sm)',
+      }}>
+        <div style={{
+          display: 'flex', alignItems: 'center',
+          justifyContent: 'space-between', marginBottom: 18,
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{
+              width: 6, height: 6, borderRadius: '50%',
+              background: 'var(--accent)',
+              boxShadow: '0 0 0 3px var(--accent-dim)',
+              animation: 'pulseAccent 2.4s ease-in-out infinite',
+            }} />
+            <span style={{
+              fontSize: 11, fontWeight: 700, letterSpacing: '0.07em',
+              textTransform: 'uppercase', color: 'var(--accent)',
+            }}>
+              Strategic Workflow
+            </span>
+          </div>
+          <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)' }}>
+            Step {currentStageIdx + 1} / {STRATEGIC_STAGES.length}
+            <span style={{ margin: '0 6px', opacity: 0.4 }}>·</span>
+            {STRATEGIC_STAGES[currentStageIdx].label}
           </span>
         </div>
 
-        <div className="flex items-start overflow-x-auto pb-1">
-          {STRATEGIC_STAGES.map((stage, idx) => (
-            <StageDot
-              key={stage.key}
-              label={stage.label}
-              dotState={getDotState(idx)}
-              isLast={idx === STRATEGIC_STAGES.length - 1}
-              onClick={() => goToTab(stage.tab)}
-            />
-          ))}
-        </div>
+        <WorkflowStepper
+          stages={STRATEGIC_STAGES}
+          getDotState={getDotState}
+          goToTab={goToTab}
+        />
       </div>
 
       {/* ── Stage content ─────────────────────────────────────────────────── */}
@@ -199,15 +254,17 @@ export function WorkflowShell({ children }: { children: ReactNode }) {
 
       {/* ── Back / Continue CTA ───────────────────────────────────────────── */}
       {(prevStage || (nextStage && !allDone)) && (
-        <div className="flex items-center justify-between mt-6 pt-4 border-t border-gray-100">
-          {/* Back */}
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          marginTop: 24, paddingTop: 20,
+          borderTop: '1px solid var(--border-subtle)',
+        }}>
           {prevStage ? (
-            <button
-              onClick={() => goToTab(prevStage.tab)}
-              className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-600 hover:border-violet-300 hover:text-violet-700 transition-all"
+            <button className="btn-secondary" onClick={() => goToTab(prevStage.tab)}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+              <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                <path d="M15 19l-7-7 7-7" />
               </svg>
               {prevStage.label}
             </button>
@@ -215,15 +272,13 @@ export function WorkflowShell({ children }: { children: ReactNode }) {
             <div />
           )}
 
-          {/* Continue */}
           {nextStage && !allDone && (
-            <button
-              onClick={() => goToTab(nextStage.tab)}
-              className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md hover:bg-violet-700 active:bg-violet-800 transition-all"
+            <button className="btn-primary" onClick={() => goToTab(nextStage.tab)}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
               Continue to {nextStage.label}
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+              <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 5l7 7-7 7" />
               </svg>
             </button>
           )}
@@ -232,9 +287,16 @@ export function WorkflowShell({ children }: { children: ReactNode }) {
 
       {/* ── All done ──────────────────────────────────────────────────────── */}
       {allDone && (
-        <div className="flex items-center justify-center gap-2 mt-6 px-4 py-3 rounded-xl border border-emerald-100 bg-emerald-50 text-sm font-medium text-emerald-700">
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+          marginTop: 24, padding: '14px 20px',
+          borderRadius: 'var(--radius-lg)',
+          background: 'var(--green-dim)',
+          border: '1px solid rgba(5,150,105,0.22)',
+          fontSize: 13.5, fontWeight: 600, color: 'var(--green)',
+        }}>
+          <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+            <path d="M5 13l4 4L19 7" />
           </svg>
           Strategic workflow complete — ready to push to Jira!
         </div>
@@ -260,21 +322,38 @@ export function WorkflowStarter() {
   }
 
   return (
-    <div className="rounded-xl border border-gray-100 bg-white p-6 mb-6 shadow-sm">
-      <h2 className="text-base font-semibold text-gray-800 mb-1">Start a workflow</h2>
-      <p className="text-sm text-gray-500 mb-4">Choose how you want to work today.</p>
+    <div style={{
+      background: 'var(--bg-surface)',
+      border: '1px solid var(--border-default)',
+      borderRadius: 'var(--radius-xl)',
+      padding: '20px 24px',
+      marginBottom: 24,
+      boxShadow: 'var(--shadow-sm)',
+    }}>
+      <h2 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 4, letterSpacing: '-0.02em', fontFamily: 'var(--font-display)' }}>
+        Start a workflow
+      </h2>
+      <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginBottom: 16 }}>
+        Choose how you want to work today.
+      </p>
 
-      <div className="flex flex-col sm:flex-row gap-3">
+      <div style={{ display: 'flex', gap: 12 }}>
         {/* Strategic */}
         <button
           onClick={startStrategic}
           disabled={isLoading}
-          className="flex-1 flex items-start gap-3 rounded-xl border-2 border-violet-200 bg-violet-50 px-4 py-4 text-left hover:border-violet-400 hover:bg-violet-100 transition-all disabled:opacity-50"
+          style={{
+            flex: 1, display: 'flex', alignItems: 'flex-start', gap: 12,
+            background: 'var(--accent-dim)', border: '1.5px solid var(--accent-border)',
+            borderRadius: 'var(--radius-lg)', padding: '14px 16px',
+            cursor: 'pointer', textAlign: 'left', fontFamily: 'var(--font-body)',
+            transition: 'all 0.15s', opacity: isLoading ? 0.5 : 1,
+          }}
         >
-          <span className="text-2xl mt-0.5">🔭</span>
+          <span style={{ fontSize: 22, marginTop: 1, flexShrink: 0 }}>🔭</span>
           <div>
-            <div className="text-sm font-semibold text-violet-800 mb-0.5">Strategic</div>
-            <div className="text-xs text-violet-600 leading-relaxed">
+            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--accent)', marginBottom: 3 }}>Strategic</div>
+            <div style={{ fontSize: 12, color: 'var(--accent)', opacity: 0.7, lineHeight: 1.55 }}>
               Analysis → RICE → Roadmap → Spec → Handoff → Dev Tickets → Jira
             </div>
           </div>
@@ -284,12 +363,18 @@ export function WorkflowStarter() {
         <button
           onClick={startQuick}
           disabled={isLoading}
-          className="flex-1 flex items-start gap-3 rounded-xl border-2 border-gray-200 bg-gray-50 px-4 py-4 text-left hover:border-gray-400 hover:bg-gray-100 transition-all disabled:opacity-50"
+          style={{
+            flex: 1, display: 'flex', alignItems: 'flex-start', gap: 12,
+            background: 'var(--bg-raised)', border: '1.5px solid var(--border-default)',
+            borderRadius: 'var(--radius-lg)', padding: '14px 16px',
+            cursor: 'pointer', textAlign: 'left', fontFamily: 'var(--font-body)',
+            transition: 'all 0.15s', opacity: isLoading ? 0.5 : 1,
+          }}
         >
-          <span className="text-2xl mt-0.5">⚡</span>
+          <span style={{ fontSize: 22, marginTop: 1, flexShrink: 0 }}>⚡</span>
           <div>
-            <div className="text-sm font-semibold text-gray-800 mb-0.5">Quick PRD</div>
-            <div className="text-xs text-gray-500 leading-relaxed">
+            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 3 }}>Quick PRD</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.55 }}>
               Enter requirement → Generate PRD → Push Dev Tickets
             </div>
           </div>
