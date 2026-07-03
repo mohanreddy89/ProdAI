@@ -2,8 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useApp } from '@/contexts/AppContext';
-import { aiApi } from '@/lib/api';
-import { buildRecommendationsPrompt, extractJson } from '@/lib/prompts';
+import { runRecommendations } from '@/lib/pipeline/runRecommendations';
 import { selectFramework, FRAMEWORK_LABELS, FRAMEWORK_DESCRIPTIONS } from '@/lib/frameworkSelector';
 import type { Framework } from '@/lib/frameworkSelector';
 import type { Recommendation } from '@/lib/types';
@@ -187,13 +186,7 @@ export default function TabRecommendations() {
   async function generateRecs() {
     setError(''); setLoading(true);
     try {
-      const { system, user } = buildRecommendationsPrompt(state.analysisResult!, numRecs, teamSize, localFramework);
-      const { content } = await aiApi.chat(
-        [{ role: 'system', content: system }, { role: 'user', content: user }],
-        0.0
-      );
-      const recs = extractJson(content);
-      if (!Array.isArray(recs)) throw new Error('Expected an array of recommendations');
+      const recs = await runRecommendations(state.analysisResult!, numRecs, teamSize, localFramework);
       dispatch({ type: 'SET_RECS', recs });
       setExpanded(null);
     } catch (e: any) {

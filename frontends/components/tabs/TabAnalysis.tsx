@@ -2,8 +2,7 @@
 
 import { useState } from 'react';
 import { useApp } from '@/contexts/AppContext';
-import { aiApi } from '@/lib/api';
-import { feedbackContextStr, buildAnalysisPrompt, extractJson } from '@/lib/prompts';
+import { runAnalysis } from '@/lib/pipeline/runAnalysis';
 
 const ANALYSIS_TYPES = [
   { value: 'feature_requests', label: 'Feature Requests' },
@@ -29,35 +28,12 @@ export default function TabAnalysis() {
 
   const total = state.feedbackItems.length + state.jiraTickets.length;
 
-  // Safe array helper — Cerebras sometimes returns a string instead of an array
   const arr = (v: unknown): unknown[] => Array.isArray(v) ? v : (typeof v === 'string' && v ? [v] : []);
 
-  async function runAnalysis() {
+  async function handleRunAnalysis() {
     setError(''); setLoading(true);
     try {
-      const ctx = feedbackContextStr(state.feedbackItems, state.jiraTickets);
-      const { system, user } = buildAnalysisPrompt(ctx, analysisType);
-      const { content } = await aiApi.chat(
-        [{ role: 'system', content: system }, { role: 'user', content: user }],
-        0.0
-      );
-      const raw = extractJson(content);
-      // Normalize all array fields — Cerebras sometimes returns a string instead of an
-      // array, which causes .map() to throw and crashes the whole page (no error boundary).
-      const toArr = (v: unknown, splitComma = false): unknown[] => {
-        if (Array.isArray(v)) return v;
-        if (typeof v === 'string') return splitComma ? v.split(',').map(s => s.trim()).filter(Boolean) : (v ? [v] : []);
-        return [];
-      };
-      const result = {
-        ...raw,
-        key_themes: toArr(raw.key_themes, true),
-        critical_issues: toArr(raw.critical_issues),
-        top_pain_points: toArr(raw.top_pain_points),
-        top_feature_requests: toArr(raw.top_feature_requests),
-        strategic_insights: toArr(raw.strategic_insights),
-        urgent_items: toArr(raw.urgent_items),
-      };
+      const result = await runAnalysis(state.feedbackItems, state.jiraTickets, analysisType);
       dispatch({ type: 'SET_ANALYSIS', result });
       dispatch({ type: 'SET_ANALYSIS_NAME', name: analysisName });
     } catch (e: any) {
@@ -156,7 +132,7 @@ export default function TabAnalysis() {
           }}>
             <span>{error}</span>
             <button
-              onClick={runAnalysis}
+              onClick={handleRunAnalysis}
               style={{ flexShrink: 0, fontSize: 12, fontWeight: 700, padding: '4px 12px', borderRadius: 6, border: '1px solid rgba(255,71,87,0.4)', background: 'transparent', color: 'var(--red)', cursor: 'pointer' }}
             >
               Retry
@@ -164,7 +140,7 @@ export default function TabAnalysis() {
           </div>
         )}
 
-        <button className="btn-primary" onClick={runAnalysis} disabled={loading}
+        <button className="btn-primary" onClick={handleRunAnalysis} disabled={loading}
           style={{ width: '100%', justifyContent: 'center', flexDirection: 'column', gap: 2, padding: loading ? '10px 16px' : undefined }}>
           <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             {loading && <span className="spinner" />}

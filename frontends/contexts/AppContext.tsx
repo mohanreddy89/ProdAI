@@ -13,6 +13,17 @@ import type { Framework } from '@/lib/frameworkSelector';
 
 const SESSION_KEY = 'prodai_session';
 
+export type PipelineStep = 'input' | 'analysis' | 'recommendations' | 'roadmap';
+export type PipelineStage = 'idle' | 'parsing' | 'analysing' | 'scoring' | 'complete' | 'error';
+
+export interface ConversationMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  timestamp: Date;
+  type: 'text' | 'summary' | 'result';
+}
+
 interface AppState {
   user: User | null;
   token: string | null;
@@ -40,6 +51,11 @@ interface AppState {
   selectedFramework: Framework | null;
   frameworkReason: string | null;
   frameworkConfidence: 'high' | 'medium' | 'low' | null;
+  pipelineRunning: boolean;
+  pipelineStage: PipelineStage;
+  pipelineCompletedSteps: Set<PipelineStep>;
+  conversationMessages: ConversationMessage[];
+  pendingQuestion: string | null;
 }
 
 // Fields written to / restored from localStorage on every change
@@ -85,7 +101,13 @@ type Action =
   | { type: 'SET_REVENUE_ESTIMATE'; feature: string; estimate: RevenueOutput }
   | { type: 'ADD_CALCULATED_OUTCOME'; outcome: OutcomeResult }
   | { type: 'CLEAR_CALCULATED_OUTCOMES' }
-  | { type: 'SET_FRAMEWORK'; framework: Framework; reason: string; confidence: 'high' | 'medium' | 'low' };
+  | { type: 'SET_FRAMEWORK'; framework: Framework; reason: string; confidence: 'high' | 'medium' | 'low' }
+  | { type: 'SET_PIPELINE_RUNNING'; payload: boolean }
+  | { type: 'SET_PIPELINE_STAGE'; payload: PipelineStage }
+  | { type: 'ADD_PIPELINE_STEP'; payload: PipelineStep }
+  | { type: 'ADD_CONVERSATION_MESSAGE'; payload: ConversationMessage }
+  | { type: 'SET_PENDING_QUESTION'; payload: string | null }
+  | { type: 'RESET_PIPELINE' };
 
 function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
@@ -161,6 +183,18 @@ function reducer(state: AppState, action: Action): AppState {
       return { ...state, calculatedOutcomes: [] };
     case 'SET_FRAMEWORK':
       return { ...state, selectedFramework: action.framework, frameworkReason: action.reason, frameworkConfidence: action.confidence };
+    case 'SET_PIPELINE_RUNNING':
+      return { ...state, pipelineRunning: action.payload };
+    case 'SET_PIPELINE_STAGE':
+      return { ...state, pipelineStage: action.payload };
+    case 'ADD_PIPELINE_STEP':
+      return { ...state, pipelineCompletedSteps: new Set([...Array.from(state.pipelineCompletedSteps), action.payload]) };
+    case 'ADD_CONVERSATION_MESSAGE':
+      return { ...state, conversationMessages: [...state.conversationMessages, action.payload] };
+    case 'SET_PENDING_QUESTION':
+      return { ...state, pendingQuestion: action.payload };
+    case 'RESET_PIPELINE':
+      return { ...state, pipelineRunning: false, pipelineStage: 'idle', pipelineCompletedSteps: new Set<PipelineStep>() };
     default:
       return state;
   }
@@ -193,6 +227,11 @@ const initialState: AppState = {
   selectedFramework: null,
   frameworkReason: null,
   frameworkConfidence: null,
+  pipelineRunning: false,
+  pipelineStage: 'idle',
+  pipelineCompletedSteps: new Set<PipelineStep>(),
+  conversationMessages: [],
+  pendingQuestion: null,
 };
 
 const AppContext = createContext<{
