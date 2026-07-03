@@ -1,4 +1,5 @@
 import type { FeedbackItem, JiraTicket, AnalysisResult, Recommendation, ProductSpec, PRDDocument } from './types';
+import type { Framework } from './frameworkSelector';
 
 export function feedbackContextStr(feedbackItems: FeedbackItem[], jiraTickets: JiraTicket[]): string {
   const lines: string[] = [];
@@ -105,19 +106,73 @@ Respond with ONLY valid JSON:
   };
 }
 
-// ── Recommendations / RICE ────────────────────────────────────────────────────
+// ── Recommendations — multi-framework ────────────────────────────────────────
+
+const FRAMEWORK_INSTRUCTIONS: Record<Framework, string> = {
+  RICE: `Score each recommendation using RICE:
+- Reach: estimated users affected per quarter (number)
+- Impact: effect on goal if it works (0.25 / 0.5 / 1 / 2 / 3)
+- Confidence: how sure are you (percentage as decimal 0.1–1.0)
+- Effort: person-months to implement (number)
+- rice_score = (reach × impact × confidence * 100) / effort
+Include fields: rank, rice_score, reach, impact, confidence, effort.
+ORDER: Revenue-blocking > Crashes > Performance > UX > Cosmetic.`,
+
+  ICE: `Score each recommendation using ICE:
+- Impact: potential effect if successful (1–10)
+- Confidence: certainty this will work (1–10)
+- Ease: how easy to implement (1–10, higher = easier)
+- ice_score = impact × confidence × ease
+Include fields: rank, ice_score, ice_impact, ice_confidence, ice_ease.
+ORDER: highest ice_score first.`,
+
+  MoSCoW: `Categorise each recommendation using MoSCoW:
+- "must": critical for launch, non-negotiable
+- "should": important but not critical
+- "could": nice to have if time permits
+- "wont": explicitly out of scope this cycle
+Include fields: rank, moscow_category ("must"|"should"|"could"|"wont"), moscow_rationale.
+ORDER: must → should → could → wont.`,
+
+  Kano: `Categorise each recommendation using the Kano model:
+- "basic": expected feature, causes dissatisfaction if absent
+- "performance": more = better satisfaction (linear)
+- "delight": unexpected, causes delight when present
+- "indifferent": users don't care either way
+Include fields: rank, kano_category ("basic"|"performance"|"delight"|"indifferent"), kano_satisfaction_impact.
+ORDER: basic → delight → performance → indifferent.`,
+
+  WeightedScoring: `Score each recommendation using Weighted Scoring.
+Criteria and weights:
+- user_value: 35% (score 1–10)
+- business_impact: 30% (score 1–10)
+- feasibility: 20% (score 1–10)
+- strategic_alignment: 15% (score 1–10)
+weighted_score = (user_value×3.5 + business_impact×3 + feasibility×2 + strategic_alignment×1.5)
+Include fields: rank, weighted_score, ws_user_value, ws_business_impact, ws_feasibility, ws_strategic_alignment.
+ORDER: highest weighted_score first.`,
+
+  Matrix2x2: `Plot each recommendation on a Value vs Effort 2×2 matrix.
+Quadrants:
+- "quick_win": High Value + Low Effort → do first
+- "major_project": High Value + High Effort → plan carefully
+- "fill_in": Low Value + Low Effort → do if time
+- "time_sink": Low Value + High Effort → avoid
+Include fields: rank, matrix_quadrant ("quick_win"|"major_project"|"fill_in"|"time_sink"), matrix_value ("low"|"high"), matrix_effort ("low"|"high").
+ORDER: quick_win → major_project → fill_in → time_sink.`,
+};
 
 export function buildRecommendationsPrompt(
   analysis: AnalysisResult,
   numRecs: number,
-  teamSize: string
+  teamSize: string,
+  framework: Framework = 'RICE'
 ): { system: string; user: string } {
   const criticalIssues = (analysis as any).critical_issues?.join(', ') || '';
   const impactTiers = (analysis as any).impact_tiers
     ? `Critical: ${((analysis as any).impact_tiers.tier1_critical || []).join(', ')}\nHigh: ${((analysis as any).impact_tiers.tier2_high || []).join(', ')}`
     : '';
 
-  // top_pain_points may be strings or objects — extract text either way
   const painPoints = Array.isArray(analysis.top_pain_points)
     ? analysis.top_pain_points.slice(0, 8).map((p: any) => typeof p === 'string' ? p : p.issue || '').join(', ')
     : '';
@@ -130,45 +185,35 @@ export function buildRecommendationsPrompt(
 
   return {
     system: 'You are a product prioritisation AI. Respond with valid JSON array only. No markdown fences.',
-    user: `Generate ${numRecs} feature recommendations ranked by RICE score.
+    user: `Generate exactly ${numRecs} prioritised feature recommendations using the ${framework} framework.
 
-ANALYSIS:
+FRAMEWORK INSTRUCTIONS:
+${FRAMEWORK_INSTRUCTIONS[framework]}
+
+ANALYSIS CONTEXT:
 Summary: ${analysis.summary}
 Key Themes: ${analysis.key_themes.slice(0, 5).join(', ')}
-${criticalIssues ? `Critical Issues (rank first): ${criticalIssues}` : ''}
+${criticalIssues ? `Critical Issues: ${criticalIssues}` : ''}
 ${impactTiers ? `Impact Tiers:\n${impactTiers}` : ''}
 Pain Points: ${painPoints}
 Feature Requests: ${featureReqs}
 Insights: ${insights}
 Team Size: ${teamSize}
 
-RICE = (Reach × Impact × Confidence) / Effort
-- Reach: estimated users affected (number)
-- Impact: 1=low, 2=medium, 3=high
-- Confidence: 0-100 (percentage as decimal, e.g. 0.8)
-- Effort: person-months
+Each item in the JSON array MUST include:
+- rank (number, 1-based)
+- feature (string)
+- category (string)
+- priority ("Critical"|"High"|"Medium"|"Low")
+- description (string, 2-3 sentences)
+- business_impact (string)
+- estimated_time (string)
+- team_needed (string[])
+- success_metrics (string[])
+- framework ("${framework}")
+- [all framework-specific fields listed above]
 
-ORDER: Revenue-blocking > Crashes > Performance > UX > Cosmetic. Never put cosmetic above stability.
-
-Respond with ONLY a valid JSON array:
-[{
-  "rank": 1,
-  "feature": "Feature name",
-  "category": "Stability|Performance|UX|Enhancement|Cosmetic",
-  "severity": "Critical|High|Medium|Low",
-  "description": "What to build and why",
-  "business_impact": "Revenue or retention consequence if not fixed",
-  "priority": "Critical|High|Medium|Low",
-  "reach": 1000,
-  "impact": 3,
-  "confidence": 0.8,
-  "effort": 2,
-  "rice_score": 1200,
-  "estimated_time": "2-3 weeks",
-  "team_needed": ["Backend", "Frontend"],
-  "success_metrics": ["Measurable metric"],
-  "dependencies": []
-}]`,
+Return ONLY valid JSON array. No markdown. No explanation.`,
   };
 }
 

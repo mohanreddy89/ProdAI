@@ -9,6 +9,7 @@ import type {
 import type { PipelineOutput } from '@/lib/pipeline';
 import type { RevenueOutput } from '@/lib/revenueEngine';
 import type { OutcomeResult } from '@/lib/outcomeEngine';
+import type { Framework } from '@/lib/frameworkSelector';
 
 const SESSION_KEY = 'prodai_session';
 
@@ -36,6 +37,9 @@ interface AppState {
   jiraConnected: boolean | null;
   jiraBaseUrl: string | null;
   jiraProjectKey: string | null;
+  selectedFramework: Framework | null;
+  frameworkReason: string | null;
+  frameworkConfidence: 'high' | 'medium' | 'low' | null;
 }
 
 // Fields written to / restored from localStorage on every change
@@ -80,7 +84,8 @@ type Action =
   | { type: 'CLEAR_PIPELINE_DATA' }
   | { type: 'SET_REVENUE_ESTIMATE'; feature: string; estimate: RevenueOutput }
   | { type: 'ADD_CALCULATED_OUTCOME'; outcome: OutcomeResult }
-  | { type: 'CLEAR_CALCULATED_OUTCOMES' };
+  | { type: 'CLEAR_CALCULATED_OUTCOMES' }
+  | { type: 'SET_FRAMEWORK'; framework: Framework; reason: string; confidence: 'high' | 'medium' | 'low' };
 
 function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
@@ -154,6 +159,8 @@ function reducer(state: AppState, action: Action): AppState {
       return { ...state, calculatedOutcomes: [...state.calculatedOutcomes, action.outcome] };
     case 'CLEAR_CALCULATED_OUTCOMES':
       return { ...state, calculatedOutcomes: [] };
+    case 'SET_FRAMEWORK':
+      return { ...state, selectedFramework: action.framework, frameworkReason: action.reason, frameworkConfidence: action.confidence };
     default:
       return state;
   }
@@ -183,6 +190,9 @@ const initialState: AppState = {
   jiraConnected: null,
   jiraBaseUrl: null,
   jiraProjectKey: null,
+  selectedFramework: null,
+  frameworkReason: null,
+  frameworkConfidence: null,
 };
 
 const AppContext = createContext<{
