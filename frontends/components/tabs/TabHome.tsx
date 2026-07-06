@@ -258,22 +258,29 @@ export default function TabHome() {
     setPipelineError('');
     const intent = detectIntent(trimmed);
 
+    /* Explicit command routing — only when no feedback items were detected */
     if (intent.type === 'command') {
-      if (/roadmap/i.test(trimmed))     go(4);
-      else if (/prd/i.test(trimmed))    go(10);
-      else if (/spec/i.test(trimmed))   go(5);
-      else if (/ticket/i.test(trimmed)) go(11);
-      return;
+      if (/roadmap/i.test(trimmed))        { go(4);  return; }
+      if (/\bprd\b/i.test(trimmed))        { go(10); return; }
+      if (/\bspec\b/i.test(trimmed))       { go(5);  return; }
+      if (/ticket/i.test(trimmed))         { go(11); return; }
+      /* No keyword matched — fall through and run the pipeline anyway */
     }
 
+    /* Pure question with no feedback → Ask AI */
     if (intent.type === 'question') {
       dispatch({ type: 'SET_PENDING_QUESTION', payload: trimmed });
       go(7);
       return;
     }
 
-    /* feedback_input or mixed — run full pipeline */
-    const parsedFeedback: FeedbackItem[] = intent.feedbackItems.map(t => ({
+    /* feedback_input | mixed | unmatched command → run full pipeline.
+       Use intent.feedbackItems when available; otherwise treat every
+       non-empty line as a feedback item so the pipeline always fires. */
+    const allLines = trimmed.split('\n').map(l => l.trim()).filter(l => l.length > 10);
+    const feedbackTexts = intent.feedbackItems.length > 0 ? intent.feedbackItems : allLines;
+
+    const parsedFeedback: FeedbackItem[] = feedbackTexts.map(t => ({
       text: t, source: 'Customer Feedback', customer: '', timestamp: new Date().toISOString(),
     }));
 
