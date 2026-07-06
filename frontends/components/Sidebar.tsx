@@ -2,22 +2,6 @@
 
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/contexts/AppContext';
-import type { PipelineStep } from '@/contexts/AppContext';
-
-/* Maps tab ID → pipeline step key, for completion indicators */
-const STEP_FOR_TAB: Partial<Record<number, PipelineStep>> = {
-  1: 'input',
-  2: 'analysis',
-  3: 'recommendations',
-  4: 'roadmap',
-};
-
-/* Maps pipeline stage → tab ID that is currently active/processing */
-const TAB_FOR_STAGE: Record<string, number> = {
-  parsing:   1,
-  analysing: 2,
-  scoring:   3,
-};
 
 /* ── icons ── */
 const Icon = {
@@ -114,25 +98,9 @@ const Icon = {
 /* ── Navigation — tab index = position in TABS array in dashboard/page.tsx ── */
 const NAV_GROUPS = [
   {
-    label: null,  // no label for top group
-    items: [
-      { id: 0, Icon: Icon.Home, label: 'Home' },
-    ],
-  },
-  {
     label: 'Workspace',
     items: [
-      { id: 1, Icon: Icon.Input,           label: 'Input Data' },
-      { id: 2, Icon: Icon.Analysis,        label: 'Analysis' },
-      { id: 3, Icon: Icon.Recommendations, label: 'Recommendations' },
-      { id: 4, Icon: Icon.Roadmap,         label: 'Roadmap' },
-    ],
-  },
-  {
-    label: 'Outputs',
-    items: [
-      { id: 5,  Icon: Icon.Spec,      label: 'Spec' },
-      { id: 6,  Icon: Icon.Handoff,   label: 'Agent Handoff' },
+      { id: 0,  Icon: Icon.Home,      label: 'Home' },
     ],
   },
   {
@@ -146,8 +114,6 @@ const NAV_GROUPS = [
     label: 'Tools',
     items: [
       { id: 7,  Icon: Icon.Ask,     label: 'Ask AI' },
-      { id: 8,  Icon: Icon.Saved,   label: 'Saved' },
-      { id: 9,  Icon: Icon.Share,   label: 'Share Links' },
       { id: 13, Icon: Icon.Outcome, label: 'Outcomes' },
     ],
   },
@@ -280,11 +246,6 @@ export default function Sidebar({ highlightTab }: { highlightTab?: number | null
               const active = state.activeTab === tab.id;
               const tourActive = highlightTab === tab.id;
 
-              /* Pipeline indicators */
-              const stepKey = STEP_FOR_TAB[tab.id];
-              const isPipelineDone = stepKey ? state.pipelineCompletedSteps.has(stepKey) : false;
-              const isPipelineActive = state.pipelineRunning && TAB_FOR_STAGE[state.pipelineStage] === tab.id;
-
               return (
                 <button
                   key={tab.id}
@@ -328,20 +289,6 @@ export default function Sidebar({ highlightTab }: { highlightTab?: number | null
                     <tab.Icon />
                   </span>
                   <span style={{ flex: 1 }}>{tab.label}</span>
-                  {isPipelineActive && (
-                    <span style={{
-                      width: 7, height: 7, borderRadius: '50%', flexShrink: 0,
-                      background: 'rgba(245,166,35,0.9)',
-                      boxShadow: '0 0 0 2px rgba(245,166,35,0.25)',
-                      animation: 'pulseAccent 1.4s ease-in-out infinite',
-                    }} />
-                  )}
-                  {!isPipelineActive && isPipelineDone && (
-                    <span style={{
-                      width: 7, height: 7, borderRadius: '50%', flexShrink: 0,
-                      background: 'rgba(0,229,160,0.85)',
-                    }} />
-                  )}
                 </button>
               );
             })}
