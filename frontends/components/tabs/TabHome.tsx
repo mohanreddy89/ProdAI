@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { detectIntent } from '@/lib/intentDetector';
 import { runAnalysis } from '@/lib/pipeline/runAnalysis';
@@ -181,11 +181,24 @@ function CapabilityStrip() {
 /* ── Main component ── */
 export default function TabHome() {
   const { state, dispatch } = useApp();
-  const fileInputRef   = useRef<HTMLInputElement>(null);
-  const textareaRef    = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef    = useRef<HTMLInputElement>(null);
+  const textareaRef     = useRef<HTMLTextAreaElement>(null);
+  const jiraTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   const [input,         setInput]         = useState('');
   const [jiraInput,     setJiraInput]     = useState('');
+
+  /* Focus correct textarea when a top-bar chip is clicked */
+  useEffect(() => {
+    if (!state.focusTarget) return;
+    const el = state.focusTarget === 'jira' ? jiraTextareaRef.current : textareaRef.current;
+    if (el) {
+      el.focus();
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    dispatch({ type: 'SET_FOCUS_TARGET', target: null });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.focusTarget]);
   const [pipelineError, setPipelineError] = useState('');
   const [followUpInput, setFollowUpInput] = useState('');
 
@@ -400,6 +413,7 @@ export default function TabHome() {
 
         {/* Jira tickets textarea */}
         <textarea
+          ref={jiraTextareaRef}
           value={jiraInput}
           onChange={e => setJiraInput(e.target.value)}
           placeholder="Paste Jira tickets here — one per line (optional)"

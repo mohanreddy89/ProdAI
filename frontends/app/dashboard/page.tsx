@@ -111,15 +111,26 @@ class TabErrorBoundary extends Component<
   }
 }
 
-function Chip({ label, color, bg, border }: { label: string; color: string; bg: string; border: string }) {
+function Chip({ label, color, bg, border, onClick }: {
+  label: string; color: string; bg: string; border: string;
+  onClick?: () => void;
+}) {
   return (
-    <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 5,
-      padding: '3px 10px 3px 8px', borderRadius: 6,
-      fontSize: 11.5, fontWeight: 600,
-      color, background: bg, border: `1px solid ${border}`,
-      letterSpacing: '-0.01em',
-    }}>
+    <span
+      onClick={onClick}
+      style={{
+        display: 'inline-flex', alignItems: 'center', gap: 5,
+        padding: '3px 10px 3px 8px', borderRadius: 6,
+        fontSize: 11.5, fontWeight: 600,
+        color, background: bg, border: `1px solid ${border}`,
+        letterSpacing: '-0.01em',
+        cursor: onClick ? 'pointer' : 'default',
+        transition: onClick ? 'opacity 0.12s' : 'none',
+        userSelect: 'none',
+      }}
+      onMouseEnter={e => { if (onClick) (e.currentTarget as HTMLSpanElement).style.opacity = '0.8'; }}
+      onMouseLeave={e => { if (onClick) (e.currentTarget as HTMLSpanElement).style.opacity = '1'; }}
+    >
       <span style={{ width: 5, height: 5, borderRadius: '50%', background: color, flexShrink: 0 }} />
       {label}
     </span>
@@ -323,13 +334,31 @@ function DashboardInner() {
             {/* Right: status chips */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               {state.feedbackItems.length > 0 && (
-                <Chip label={`${state.feedbackItems.length} feedback`} color="var(--accent)" bg="var(--accent-dim)" border="var(--accent-border)" />
+                <Chip
+                  label={`${state.feedbackItems.length} feedback`}
+                  color="var(--accent)" bg="var(--accent-dim)" border="var(--accent-border)"
+                  onClick={() => {
+                    dispatch({ type: 'SET_TAB', tab: 0 });
+                    dispatch({ type: 'SET_FOCUS_TARGET', target: 'feedback' });
+                  }}
+                />
               )}
               {state.jiraTickets.length > 0 && (
-                <Chip label={`${state.jiraTickets.length} tickets`} color="var(--cyan)" bg="var(--cyan-dim)" border="rgba(8,145,178,0.2)" />
+                <Chip
+                  label={`${state.jiraTickets.length} tickets`}
+                  color="var(--cyan)" bg="var(--cyan-dim)" border="rgba(8,145,178,0.2)"
+                  onClick={() => {
+                    dispatch({ type: 'SET_TAB', tab: 0 });
+                    dispatch({ type: 'SET_FOCUS_TARGET', target: 'jira' });
+                  }}
+                />
               )}
               {!!state.analysisResult && (
-                <Chip label="Analysis ready" color="var(--green)" bg="var(--green-dim)" border="rgba(5,150,105,0.2)" />
+                <Chip
+                  label="Analysis ready"
+                  color="var(--green)" bg="var(--green-dim)" border="rgba(5,150,105,0.2)"
+                  onClick={() => dispatch({ type: 'SET_TAB', tab: 2 })}
+                />
               )}
               {!!state.prd && (
                 <Chip label="PRD ready" color="var(--purple)" bg="var(--purple-dim)" border="rgba(124,58,237,0.2)" />

@@ -56,6 +56,8 @@ interface AppState {
   pipelineCompletedSteps: Set<PipelineStep>;
   conversationMessages: ConversationMessage[];
   pendingQuestion: string | null;
+  currentSessionId: string | null;
+  focusTarget: 'feedback' | 'jira' | null;
 }
 
 // Fields written to / restored from localStorage on every change
@@ -107,7 +109,11 @@ type Action =
   | { type: 'ADD_PIPELINE_STEP'; payload: PipelineStep }
   | { type: 'ADD_CONVERSATION_MESSAGE'; payload: ConversationMessage }
   | { type: 'SET_PENDING_QUESTION'; payload: string | null }
-  | { type: 'RESET_PIPELINE' };
+  | { type: 'RESET_PIPELINE' }
+  | { type: 'LOAD_SESSION'; id: string; name: string; feedbackItems: FeedbackItem[]; jiraTickets: JiraTicket[]; analysisResult: AnalysisResult | null; recommendations: Recommendation[]; roadmap: RoadmapItem[] }
+  | { type: 'RESET_ALL' }
+  | { type: 'SET_CURRENT_SESSION'; id: string | null }
+  | { type: 'SET_FOCUS_TARGET'; target: 'feedback' | 'jira' | null };
 
 function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
@@ -195,6 +201,26 @@ function reducer(state: AppState, action: Action): AppState {
       return { ...state, pendingQuestion: action.payload };
     case 'RESET_PIPELINE':
       return { ...state, pipelineRunning: false, pipelineStage: 'idle', pipelineCompletedSteps: new Set<PipelineStep>() };
+    case 'LOAD_SESSION':
+      return {
+        ...state,
+        feedbackItems: action.feedbackItems,
+        jiraTickets: action.jiraTickets,
+        analysisResult: action.analysisResult,
+        recommendations: action.recommendations,
+        roadmap: action.roadmap,
+        currentAnalysisName: action.name,
+        currentSessionId: action.id,
+        productSpec: null, handoffPrompt: null, prd: null, devTickets: [],
+        pipelineRunning: false, pipelineStage: 'idle',
+        pipelineCompletedSteps: new Set<PipelineStep>(),
+      };
+    case 'RESET_ALL':
+      return { ...initialState, user: state.user, token: state.token, workspaceId: state.workspaceId };
+    case 'SET_CURRENT_SESSION':
+      return { ...state, currentSessionId: action.id };
+    case 'SET_FOCUS_TARGET':
+      return { ...state, focusTarget: action.target };
     default:
       return state;
   }
@@ -232,6 +258,8 @@ const initialState: AppState = {
   pipelineCompletedSteps: new Set<PipelineStep>(),
   conversationMessages: [],
   pendingQuestion: null,
+  currentSessionId: null,
+  focusTarget: null,
 };
 
 const AppContext = createContext<{

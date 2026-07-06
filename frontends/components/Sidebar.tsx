@@ -1,45 +1,131 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/contexts/AppContext';
+import { analysesApi } from '@/lib/api';
+import type { FeedbackItem, JiraTicket, AnalysisResult, Recommendation, RoadmapItem } from '@/lib/types';
+
+/* ── Session data shape for sidebar display ── */
+interface SessionSummary {
+  id: string;
+  name: string;
+  date: string;
+  inputCount: number;
+  topRec: string | null;
+  riceScore: number | null;
+}
+
+function parseSessionSummary(a: any): SessionSummary {
+  let inputCount = 0;
+  let topRec: string | null = null;
+  let riceScore: number | null = null;
+
+  try {
+    const fb = typeof a.feedback === 'string' ? JSON.parse(a.feedback) : (a.feedback ?? []);
+    const tk = typeof a.tickets === 'string' ? JSON.parse(a.tickets) : (a.tickets ?? []);
+    inputCount = (Array.isArray(fb) ? fb.length : 0) + (Array.isArray(tk) ? tk.length : 0);
+  } catch {}
+
+  try {
+    const recs = typeof a.recommendations === 'string' ? JSON.parse(a.recommendations) : (a.recommendations ?? []);
+    if (Array.isArray(recs) && recs.length > 0) {
+      const first = recs[0];
+      topRec = first.feature || first.title || null;
+      riceScore = first.rice_score ?? null;
+    }
+  } catch {}
+
+  const rawDate = a.createdAt || a.created_at;
+  const date = rawDate
+    ? new Date(rawDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    : '';
+
+  return { id: a.id, name: a.name || 'Untitled', date, inputCount, topRec, riceScore };
+}
+
+/* ── SessionRow ── */
+function SessionRow({
+  session, isActive, onLoad, S,
+}: {
+  session: SessionSummary; isActive: boolean; onLoad: () => void;
+  S: Record<string, string>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [editName, setEditName] = useState(session.name);
+
+  const topRecDisplay = session.topRec
+    ? (session.topRec.length > 32 ? session.topRec.slice(0, 32) + '…' : session.topRec)
+    : null;
+
+  if (editing) {
+    return (
+      <div style={{ padding: '5px 8px 5px 10px' }}>
+        <input
+          autoFocus
+          value={editName}
+          onChange={e => setEditName(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === 'Enter') setEditing(false);
+            if (e.key === 'Escape') { setEditName(session.name); setEditing(false); }
+          }}
+          onBlur={() => setEditing(false)}
+          style={{
+            width: '100%', boxSizing: 'border-box',
+            background: 'rgba(255,255,255,0.08)',
+            border: '1px solid rgba(91,76,245,0.5)',
+            borderRadius: 5, padding: '3px 8px',
+            fontSize: 11.5, color: '#fff', outline: 'none',
+            fontFamily: 'var(--font-body)',
+          }}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <button
+      onClick={onLoad}
+      onDoubleClick={() => setEditing(true)}
+      title="Click to load · Double-click to rename"
+      style={{
+        width: '100%', textAlign: 'left',
+        padding: '5px 8px 5px 10px',
+        background: isActive ? 'rgba(91,76,245,0.18)' : 'transparent',
+        border: 'none',
+        borderLeft: isActive ? '2px solid #7C70F7' : '2px solid transparent',
+        cursor: 'pointer', transition: 'background 0.12s',
+        fontFamily: 'var(--font-body)',
+      }}
+      onMouseEnter={e => { if (!isActive) (e.currentTarget as HTMLButtonElement).style.background = 'rgba(255,255,255,0.05)'; }}
+      onMouseLeave={e => { if (!isActive) (e.currentTarget as HTMLButtonElement).style.background = 'transparent'; }}
+    >
+      <div style={{
+        fontSize: 12, fontWeight: 500, color: S.textNormal,
+        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginBottom: 1,
+      }}>
+        {editName}
+      </div>
+      <div style={{ fontSize: 10, color: S.labelColor }}>
+        {session.date}{session.inputCount > 0 ? ` · ${session.inputCount} items` : ''}
+      </div>
+      {topRecDisplay && (
+        <div style={{
+          fontSize: 10, color: S.labelColor,
+          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 1,
+        }}>
+          Top: {topRecDisplay}{session.riceScore ? ` (${session.riceScore})` : ''}
+        </div>
+      )}
+    </button>
+  );
+}
 
 /* ── icons ── */
 const Icon = {
   Home: () => (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>
-    </svg>
-  ),
-  Input: () => (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
-    </svg>
-  ),
-  Analysis: () => (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/><line x1="2" y1="20" x2="22" y2="20"/>
-    </svg>
-  ),
-  Recommendations: () => (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>
-    </svg>
-  ),
-  Roadmap: () => (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/>
-      <line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/>
-    </svg>
-  ),
-  Spec: () => (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-      <polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
-    </svg>
-  ),
-  Handoff: () => (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>
     </svg>
   ),
   PRD: () => (
@@ -65,15 +151,10 @@ const Icon = {
       <polyline points="17 6 23 6 23 12"/>
     </svg>
   ),
-  Saved: () => (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
-    </svg>
-  ),
-  Share: () => (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
-      <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+  Profile: () => (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+      <circle cx="12" cy="7" r="4"/>
     </svg>
   ),
   Logout: () => (
@@ -81,27 +162,18 @@ const Icon = {
       <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
     </svg>
   ),
-  Settings: () => (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="3"/>
-      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-    </svg>
+  ChevDown: () => (
+    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><polyline points="6 9 12 15 18 9"/></svg>
   ),
-  Profile: () => (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-      <circle cx="12" cy="7" r="4"/>
-    </svg>
+  ChevRight: () => (
+    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><polyline points="9 18 15 12 9 6"/></svg>
   ),
 };
 
-/* ── Navigation — tab index = position in TABS array in dashboard/page.tsx ── */
 const NAV_GROUPS = [
   {
     label: 'Workspace',
-    items: [
-      { id: 0,  Icon: Icon.Home,      label: 'Home' },
-    ],
+    items: [{ id: 0,  Icon: Icon.Home,      label: 'Home' }],
   },
   {
     label: 'Generate',
@@ -119,15 +191,31 @@ const NAV_GROUPS = [
   },
   {
     label: 'Account',
-    items: [
-      { id: 12, Icon: Icon.Profile, label: 'Profile & Settings' },
-    ],
+    items: [{ id: 12, Icon: Icon.Profile, label: 'Profile & Settings' }],
   },
 ];
 
 export default function Sidebar({ highlightTab }: { highlightTab?: number | null }) {
   const { state, dispatch } = useApp();
   const router = useRouter();
+
+  const [sessions, setSessions]               = useState<SessionSummary[]>([]);
+  const [sessionsCollapsed, setSessionsCollapsed] = useState(false);
+  const [switchPrompt, setSwitchPrompt]       = useState<SessionSummary | null>(null);
+  const [loadingId, setLoadingId]             = useState<string | null>(null);
+
+  /* Fetch 3 most-recent saved analyses whenever user is logged in */
+  useEffect(() => {
+    if (!state.token) return;
+    analysesApi.list()
+      .then(data => {
+        const parsed = (data.analyses || [])
+          .map(parseSessionSummary)
+          .slice(0, 3);
+        setSessions(parsed);
+      })
+      .catch(() => {});
+  }, [state.token, state.currentSessionId]); // refetch after saving a new session
 
   function logout() {
     localStorage.removeItem('cpm_token');
@@ -137,58 +225,92 @@ export default function Sidebar({ highlightTab }: { highlightTab?: number | null
     router.replace('/login');
   }
 
-  const email = state.user?.email || '';
+  const hasUnsavedData = state.feedbackItems.length > 0 || !!state.analysisResult;
+
+  function handleSessionClick(session: SessionSummary) {
+    if (session.id === state.currentSessionId) return; // already active
+    if (hasUnsavedData) {
+      setSwitchPrompt(session);
+    } else {
+      void doLoadSession(session);
+    }
+  }
+
+  async function doLoadSession(session: SessionSummary) {
+    setSwitchPrompt(null);
+    setLoadingId(session.id);
+    try {
+      const data = await analysesApi.get(session.id);
+      const a = data.analysis;
+      const result: AnalysisResult | null = a.result
+        ? (typeof a.result === 'string' ? JSON.parse(a.result) : a.result)
+        : null;
+      const recs: Recommendation[] = a.recommendations
+        ? (typeof a.recommendations === 'string' ? JSON.parse(a.recommendations) : a.recommendations) ?? []
+        : [];
+      const roadmap: RoadmapItem[] = a.roadmap
+        ? (typeof a.roadmap === 'string' ? JSON.parse(a.roadmap) : a.roadmap) ?? []
+        : [];
+      const feedbackItems: FeedbackItem[] = a.feedback
+        ? (typeof a.feedback === 'string' ? JSON.parse(a.feedback) : a.feedback) ?? []
+        : [];
+      const jiraTickets: JiraTicket[] = a.tickets
+        ? (typeof a.tickets === 'string' ? JSON.parse(a.tickets) : a.tickets) ?? []
+        : [];
+
+      dispatch({
+        type: 'LOAD_SESSION',
+        id: session.id,
+        name: a.name,
+        feedbackItems,
+        jiraTickets,
+        analysisResult: result,
+        recommendations: recs,
+        roadmap,
+      });
+      dispatch({ type: 'SET_TAB', tab: 0 });
+    } catch {}
+    setLoadingId(null);
+  }
+
+  function newSession() {
+    dispatch({ type: 'RESET_ALL' });
+    dispatch({ type: 'SET_TAB', tab: 0 });
+  }
+
+  const email    = state.user?.email || '';
   const initials = email.slice(0, 2).toUpperCase() || 'PM';
 
-  const hasAnalysis = !!state.analysisResult;
-  const STEPS = [
-    { label: 'Feedback',   done: state.feedbackItems.length > 0 },
-    { label: 'Tickets',    done: state.jiraTickets.length > 0 },
-    { label: 'Analysis',   done: hasAnalysis },
-    { label: 'Spec',       done: !!state.productSpec },
-    { label: 'PRD',        done: !!state.prd },
-    { label: 'Dev Tickets',done: state.devTickets.length > 0 },
-  ];
-  const completedSteps = STEPS.filter(s => s.done).length;
-  const totalSteps = STEPS.length;
+  const currentSessionName =
+    state.currentAnalysisName ||
+    (state.feedbackItems.length > 0 ? 'Unsaved session' : 'New session');
 
   /* ── dark-sidebar colour tokens ── */
-  const S = {
-    bg:          'linear-gradient(160deg, #1a1240 0%, #0f0b2e 55%, #0a1628 100%)',
-    border:      'rgba(255,255,255,0.08)',
-    labelColor:  'rgba(255,255,255,0.32)',
-    textNormal:  'rgba(255,255,255,0.62)',
-    textActive:  '#ffffff',
-    activeBg:    'rgba(91,76,245,0.22)',
-    activeBdr:   'rgba(91,76,245,0.45)',
-    hoverBg:     'rgba(255,255,255,0.06)',
-    progressFg:  '#7C70F7',
-    progressBg:  'rgba(255,255,255,0.10)',
-    stepDone:    'rgba(0,229,160,0.18)',
-    stepDoneBdr: 'rgba(0,229,160,0.35)',
-    stepIdle:    'rgba(255,255,255,0.08)',
-    stepIdleBdr: 'rgba(255,255,255,0.15)',
-    userBg:      'rgba(255,255,255,0.06)',
-    logoutBdr:   'rgba(255,255,255,0.12)',
-    logoutText:  'rgba(255,255,255,0.45)',
+  const S: Record<string, string> = {
+    bg:        'linear-gradient(160deg, #1a1240 0%, #0f0b2e 55%, #0a1628 100%)',
+    border:    'rgba(255,255,255,0.08)',
+    labelColor:'rgba(255,255,255,0.32)',
+    textNormal:'rgba(255,255,255,0.62)',
+    textActive:'#ffffff',
+    activeBg:  'rgba(91,76,245,0.22)',
+    activeBdr: 'rgba(91,76,245,0.45)',
+    hoverBg:   'rgba(255,255,255,0.06)',
+    userBg:    'rgba(255,255,255,0.06)',
+    logoutBdr: 'rgba(255,255,255,0.12)',
+    logoutText:'rgba(255,255,255,0.45)',
   };
 
   return (
     <aside style={{
-      width: '212px',
-      flexShrink: 0,
-      height: '100vh',
-      position: 'sticky',
-      top: 0,
-      display: 'flex',
-      flexDirection: 'column',
+      width: '212px', flexShrink: 0,
+      height: '100vh', position: 'sticky', top: 0,
+      display: 'flex', flexDirection: 'column',
       background: S.bg,
       borderRight: `1px solid ${S.border}`,
-      overflowY: 'auto',
-      overflowX: 'hidden',
+      overflowY: 'auto', overflowX: 'hidden',
     }}>
 
-      {/* ── Radial glow decoration (mirrors landing page) ── */}
+      {/* Radial glow */}
       <div style={{
         position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 0,
         background: `
@@ -213,10 +335,7 @@ export default function Sidebar({ highlightTab }: { highlightTab?: number | null
             </svg>
           </div>
           <div>
-            <div style={{
-              fontSize: 13.5, fontWeight: 700, color: '#ffffff',
-              letterSpacing: '-0.02em', lineHeight: 1.2,
-            }}>
+            <div style={{ fontSize: 13.5, fontWeight: 700, color: '#ffffff', letterSpacing: '-0.02em', lineHeight: 1.2 }}>
               ProdAI
             </div>
             <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)', fontWeight: 500, marginTop: 1 }}>
@@ -228,22 +347,155 @@ export default function Sidebar({ highlightTab }: { highlightTab?: number | null
 
       <div style={{ height: 1, background: S.border, margin: '0 12px', position: 'relative', zIndex: 1 }} />
 
+      {/* ── Sessions section ── */}
+      <div style={{ padding: '6px 6px 2px', position: 'relative', zIndex: 1 }}>
+
+        {/* Section header (collapsible) */}
+        <button
+          onClick={() => setSessionsCollapsed(c => !c)}
+          style={{
+            width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            padding: '4px 8px 3px', background: 'transparent', border: 'none', cursor: 'pointer',
+            fontFamily: 'var(--font-body)',
+          }}
+        >
+          <span style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '0.09em', textTransform: 'uppercase', color: S.labelColor }}>
+            Sessions
+          </span>
+          <span style={{ color: S.labelColor, display: 'flex' }}>
+            {sessionsCollapsed ? <Icon.ChevRight /> : <Icon.ChevDown />}
+          </span>
+        </button>
+
+        {!sessionsCollapsed && (
+          <>
+            {/* Unsaved-changes prompt */}
+            {switchPrompt && (
+              <div style={{
+                margin: '4px 4px', padding: '8px 10px',
+                background: 'rgba(91,76,245,0.14)',
+                border: '1px solid rgba(91,76,245,0.28)',
+                borderRadius: 7,
+              }}>
+                <div style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.7)', marginBottom: 7, lineHeight: 1.4 }}>
+                  Save current session before switching?
+                </div>
+                <div style={{ display: 'flex', gap: 4 }}>
+                  <button
+                    onClick={() => void doLoadSession(switchPrompt)}
+                    style={{
+                      flex: 1, fontSize: 10.5, padding: '4px 0', cursor: 'pointer',
+                      background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)',
+                      borderRadius: 5, color: 'rgba(255,255,255,0.75)', fontFamily: 'var(--font-body)',
+                    }}
+                  >
+                    Don't save
+                  </button>
+                  <button
+                    onClick={() => setSwitchPrompt(null)}
+                    style={{
+                      flex: 1, fontSize: 10.5, padding: '4px 0', cursor: 'pointer',
+                      background: 'transparent', border: '1px solid rgba(255,255,255,0.12)',
+                      borderRadius: 5, color: 'rgba(255,255,255,0.4)', fontFamily: 'var(--font-body)',
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Current session indicator */}
+            <div style={{
+              padding: '5px 8px 5px 10px',
+              borderLeft: '2px solid #7C70F7',
+              margin: '3px 0 2px',
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#7C70F7', flexShrink: 0 }} />
+                <span style={{
+                  fontSize: 12, fontWeight: 600, color: S.textNormal,
+                  overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                }}>
+                  {currentSessionName}
+                </span>
+              </div>
+              <div style={{ fontSize: 10, color: S.labelColor, marginTop: 1, paddingLeft: 10 }}>
+                {state.feedbackItems.length > 0
+                  ? `${state.feedbackItems.length} items${state.analysisResult ? ' · analysis ready' : ''}`
+                  : 'No data yet'}
+              </div>
+            </div>
+
+            {/* Saved sessions list */}
+            {sessions.map(s => (
+              <div key={s.id} style={{ position: 'relative' }}>
+                {loadingId === s.id && (
+                  <div style={{
+                    position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    background: 'rgba(10,8,40,0.65)', borderRadius: 4, zIndex: 2,
+                  }}>
+                    <span className="spinner" style={{ width: 10, height: 10, borderTopColor: '#7C70F7' }} />
+                  </div>
+                )}
+                <SessionRow
+                  session={s}
+                  isActive={s.id === state.currentSessionId}
+                  onLoad={() => handleSessionClick(s)}
+                  S={S}
+                />
+              </div>
+            ))}
+
+            {/* Footer actions */}
+            <div style={{ display: 'flex', gap: 4, padding: '5px 6px 3px' }}>
+              <button
+                onClick={newSession}
+                style={{
+                  flex: 1, fontSize: 10.5, padding: '4px 0', cursor: 'pointer',
+                  background: 'transparent', border: '1px solid rgba(255,255,255,0.12)',
+                  borderRadius: 5, color: S.labelColor, fontFamily: 'var(--font-body)',
+                  transition: 'all 0.12s',
+                }}
+                onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = 'rgba(91,76,245,0.4)'; (e.currentTarget as HTMLButtonElement).style.color = '#fff'; }}
+                onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = 'rgba(255,255,255,0.12)'; (e.currentTarget as HTMLButtonElement).style.color = S.labelColor; }}
+              >
+                + New
+              </button>
+              <button
+                onClick={() => dispatch({ type: 'SET_TAB', tab: 8 })}
+                style={{
+                  flex: 1, fontSize: 10.5, padding: '4px 0', cursor: 'pointer',
+                  background: 'transparent', border: '1px solid rgba(255,255,255,0.12)',
+                  borderRadius: 5, color: S.labelColor, fontFamily: 'var(--font-body)',
+                  transition: 'all 0.12s',
+                }}
+                onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = 'rgba(91,76,245,0.4)'; (e.currentTarget as HTMLButtonElement).style.color = '#fff'; }}
+                onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = 'rgba(255,255,255,0.12)'; (e.currentTarget as HTMLButtonElement).style.color = S.labelColor; }}
+              >
+                View all →
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+
+      <div style={{ height: 1, background: S.border, margin: '0 12px', position: 'relative', zIndex: 1 }} />
+
       {/* ── Navigation ── */}
       <nav style={{ padding: '8px 6px', flex: 1, position: 'relative', zIndex: 1 }}>
         {NAV_GROUPS.map((group, gi) => (
           <div key={gi} style={{ marginBottom: gi < NAV_GROUPS.length - 1 ? 6 : 0 }}>
-            {group.label && (
-              <div style={{
-                fontSize: 9.5, fontWeight: 700, letterSpacing: '0.09em',
-                textTransform: 'uppercase', color: S.labelColor,
-                padding: '9px 8px 3px',
-              }}>
-                {group.label}
-              </div>
-            )}
+            <div style={{
+              fontSize: 9.5, fontWeight: 700, letterSpacing: '0.09em',
+              textTransform: 'uppercase', color: S.labelColor,
+              padding: '9px 8px 3px',
+            }}>
+              {group.label}
+            </div>
 
             {group.items.map((tab) => {
-              const active = state.activeTab === tab.id;
+              const active    = state.activeTab === tab.id;
               const tourActive = highlightTab === tab.id;
 
               return (
@@ -251,21 +503,16 @@ export default function Sidebar({ highlightTab }: { highlightTab?: number | null
                   key={tab.id}
                   onClick={() => dispatch({ type: 'SET_TAB', tab: tab.id })}
                   style={{
-                    width: '100%',
-                    display: 'flex', alignItems: 'center', gap: 8,
-                    padding: '6px 8px',
-                    borderRadius: 6,
+                    width: '100%', display: 'flex', alignItems: 'center', gap: 8,
+                    padding: '6px 8px', borderRadius: 6,
                     fontSize: 12.5,
                     fontWeight: active || tourActive ? 600 : 400,
                     fontFamily: 'var(--font-body)',
                     color: active || tourActive ? S.textActive : S.textNormal,
                     background: tourActive ? 'rgba(91,76,245,0.3)' : active ? S.activeBg : 'transparent',
                     border: `1px solid ${tourActive ? 'rgba(91,76,245,0.7)' : active ? S.activeBdr : 'transparent'}`,
-                    cursor: 'pointer',
-                    transition: 'all 0.15s',
-                    marginBottom: 1,
-                    textAlign: 'left',
-                    position: 'relative',
+                    cursor: 'pointer', transition: 'all 0.15s', marginBottom: 1,
+                    textAlign: 'left', position: 'relative',
                     boxShadow: tourActive
                       ? 'inset 3px 0 0 #7C70F7, 0 0 0 2px rgba(91,76,245,0.35), 0 0 12px rgba(91,76,245,0.25)'
                       : active ? 'inset 3px 0 0 #7C70F7' : 'none',
@@ -295,73 +542,6 @@ export default function Sidebar({ highlightTab }: { highlightTab?: number | null
           </div>
         ))}
       </nav>
-
-      <div style={{ height: 1, background: S.border, margin: '0 12px', position: 'relative', zIndex: 1 }} />
-
-      {/* ── Progress ── */}
-      <div style={{ padding: '12px 14px', position: 'relative', zIndex: 1 }}>
-        <div style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6,
-        }}>
-          <span style={{ fontSize: 10.5, fontWeight: 600, color: S.labelColor, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
-            Setup
-          </span>
-          <span style={{
-            fontSize: 10.5, fontWeight: 700,
-            color: completedSteps === totalSteps ? 'rgba(0,229,160,0.9)' : '#7C70F7',
-            background: completedSteps === totalSteps ? 'rgba(0,229,160,0.12)' : 'rgba(91,76,245,0.2)',
-            border: `1px solid ${completedSteps === totalSteps ? 'rgba(0,229,160,0.3)' : 'rgba(91,76,245,0.4)'}`,
-            padding: '1px 7px', borderRadius: 99,
-          }}>
-            {completedSteps}/{totalSteps}
-          </span>
-        </div>
-        {/* Segmented progress bar */}
-        <div style={{ display: 'flex', gap: 2, marginBottom: 10 }}>
-          {STEPS.map((_, i) => (
-            <div key={i} style={{
-              flex: 1, height: 4, borderRadius: 99,
-              background: i < completedSteps
-                ? (completedSteps === totalSteps ? 'rgba(0,229,160,0.8)' : S.progressFg)
-                : S.progressBg,
-              transition: 'background 0.4s ease',
-            }} />
-          ))}
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          {STEPS.map(s => (
-            <div key={s.label} style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-              <div style={{
-                width: 14, height: 14, borderRadius: '50%', flexShrink: 0,
-                background: s.done ? S.stepDone : S.stepIdle,
-                border: `1.5px solid ${s.done ? S.stepDoneBdr : S.stepIdleBdr}`,
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                transition: 'all 0.22s',
-              }}>
-                {s.done && (
-                  <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="rgba(0,229,160,0.9)" strokeWidth="3" strokeLinecap="round">
-                    <polyline points="20 6 9 17 4 12"/>
-                  </svg>
-                )}
-              </div>
-              <span style={{
-                fontSize: 11.5,
-                color: s.done ? 'rgba(255,255,255,0.7)' : S.textNormal,
-                fontWeight: s.done ? 600 : 400,
-                transition: 'color 0.2s, font-weight 0.2s',
-              }}>
-                {s.label}
-              </span>
-              {s.done && (
-                <span style={{
-                  marginLeft: 'auto', fontSize: 9, fontWeight: 700,
-                  color: 'rgba(0,229,160,0.8)', letterSpacing: '0.04em',
-                }}>✓</span>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
 
       <div style={{ height: 1, background: S.border, margin: '0 12px', position: 'relative', zIndex: 1 }} />
 
