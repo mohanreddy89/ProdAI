@@ -92,7 +92,7 @@ const CapIcons = {
 
 const CAPABILITY_PILLS = [
   { icon: CapIcons.Chart,  label: 'AI analysis'    },
-  { icon: CapIcons.Star,   label: 'RICE priorities' },
+  { icon: CapIcons.Star,   label: 'Smart priorities' },
   { icon: CapIcons.Map,    label: 'Roadmap'         },
   { icon: CapIcons.File,   label: 'Product spec'    },
   { icon: CapIcons.Code,   label: 'Dev handoff'     },

@@ -226,12 +226,14 @@ export default function Sidebar({ highlightTab }: { highlightTab?: number | null
   const { state, dispatch } = useApp();
   const router = useRouter();
 
-  const [sessions,      setSessions]      = useState<SessionSummary[]>([]);
-  const [sessionsOpen,  setSessionsOpen]  = useState(false);
-  const [switchPrompt,  setSwitchPrompt]  = useState<SessionSummary | null>(null);
-  const [loadingId,     setLoadingId]     = useState<string | null>(null);
+  const [sessions,         setSessions]         = useState<SessionSummary[]>([]);
+  const [sessionsOpen,     setSessionsOpen]     = useState(false);
+  const [switchPrompt,     setSwitchPrompt]     = useState<SessionSummary | null>(null);
+  const [loadingId,        setLoadingId]        = useState<string | null>(null);
+  const [panelAnchorBottom, setPanelAnchorBottom] = useState(80);
 
-  const panelRef = useRef<HTMLDivElement>(null);
+  const sessionsBtnRef = useRef<HTMLButtonElement>(null);
+  const panelRef       = useRef<HTMLDivElement>(null);
 
   /* Fetch sessions */
   useEffect(() => {
@@ -245,13 +247,22 @@ export default function Sidebar({ highlightTab }: { highlightTab?: number | null
   useEffect(() => {
     if (!sessionsOpen) return;
     function handler(e: MouseEvent) {
-      if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
-        setSessionsOpen(false);
-      }
+      const clickedBtn   = sessionsBtnRef.current?.contains(e.target as Node);
+      const clickedPanel = panelRef.current?.contains(e.target as Node);
+      if (!clickedBtn && !clickedPanel) setSessionsOpen(false);
     }
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
   }, [sessionsOpen]);
+
+  function toggleSessions() {
+    if (!sessionsOpen && sessionsBtnRef.current) {
+      const rect = sessionsBtnRef.current.getBoundingClientRect();
+      // Anchor panel bottom to button's vertical centre so it grows upward
+      setPanelAnchorBottom(window.innerHeight - (rect.top + rect.height / 2));
+    }
+    setSessionsOpen(o => !o);
+  }
 
   function logout() {
     localStorage.removeItem('cpm_token');
@@ -311,7 +322,7 @@ export default function Sidebar({ highlightTab }: { highlightTab?: number | null
       display: 'flex', flexDirection: 'column', alignItems: 'center',
       background: 'linear-gradient(160deg, #1a1240 0%, #0f0b2e 55%, #0a1628 100%)',
       borderRight: '1px solid rgba(255,255,255,0.07)',
-      overflowY: 'auto', overflowX: 'visible',
+      overflow: 'visible',
       zIndex: 50,
     }}>
 
@@ -359,7 +370,7 @@ export default function Sidebar({ highlightTab }: { highlightTab?: number | null
       </nav>
 
       {/* ── Sessions (bottom of nav, above profile) ── */}
-      <div style={{ position: 'relative', zIndex: 100, marginBottom: 4 }} ref={panelRef}>
+      <div style={{ position: 'relative', zIndex: 100, marginBottom: 4 }}>
 
         {/* Divider */}
         <div style={{ width: 28, height: 1, background: 'rgba(255,255,255,0.08)', margin: '4px auto 8px' }} />
@@ -367,7 +378,8 @@ export default function Sidebar({ highlightTab }: { highlightTab?: number | null
         {/* Sessions icon button */}
         <div style={{ display: 'flex', justifyContent: 'center', position: 'relative' }}>
           <button
-            onClick={() => setSessionsOpen(o => !o)}
+            ref={sessionsBtnRef}
+            onClick={toggleSessions}
             title="Session history"
             style={{
               width: 38, height: 38, borderRadius: 9, border: 'none',
@@ -403,16 +415,19 @@ export default function Sidebar({ highlightTab }: { highlightTab?: number | null
           </button>
         </div>
 
-        {/* Sessions panel (slides to the right) */}
+        {/* Sessions panel — fixed so it escapes aside overflow clipping */}
         {sessionsOpen && (
-          <div style={{
-            position: 'absolute', left: 46, bottom: 0,
-            width: 230,
-            background: 'linear-gradient(160deg, #1a1240 0%, #0f0b2e 100%)',
-            border: '1px solid rgba(255,255,255,0.1)',
-            borderRadius: 12, overflow: 'hidden',
-            boxShadow: '0 12px 40px rgba(0,0,0,0.55), 0 0 0 1px rgba(91,76,245,0.12)',
-          }}>
+          <div
+            ref={panelRef}
+            style={{
+              position: 'fixed', left: 62, bottom: panelAnchorBottom,
+              width: 230, maxHeight: '80vh', overflowY: 'auto',
+              background: 'linear-gradient(160deg, #1a1240 0%, #0f0b2e 100%)',
+              border: '1px solid rgba(255,255,255,0.1)',
+              borderRadius: 12, overflow: 'hidden',
+              boxShadow: '0 12px 40px rgba(0,0,0,0.55), 0 0 0 1px rgba(91,76,245,0.12)',
+              zIndex: 9999,
+            }}>
             {/* Panel header */}
             <div style={{
               padding: '10px 12px 8px',
