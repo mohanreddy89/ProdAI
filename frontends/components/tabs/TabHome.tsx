@@ -5,6 +5,7 @@ import { useApp } from '@/contexts/AppContext';
 import { detectIntent } from '@/lib/intentDetector';
 import { runAnalysis } from '@/lib/pipeline/runAnalysis';
 import { runRecommendations } from '@/lib/pipeline/runRecommendations';
+import { analysesApi } from '@/lib/api';
 import type { FeedbackItem, JiraTicket } from '@/lib/types';
 
 /* ── icons ── */
@@ -308,6 +309,33 @@ export default function TabHome() {
       dispatch({ type: 'ADD_PIPELINE_STEP', payload: 'recommendations' });
       dispatch({ type: 'SET_PIPELINE_STAGE', payload: 'complete' });
       dispatch({ type: 'SET_PIPELINE_RUNNING', payload: false });
+
+      // Auto-save to Supabase so the session appears in sidebar history immediately
+      try {
+        const themes = (analysisResult as any).key_themes;
+        let themeName: string | null = null;
+        if (Array.isArray(themes) && themes.length > 0) {
+          const first = themes[0];
+          const raw = typeof first === 'string' ? first : (first?.name || first?.theme || null);
+          if (typeof raw === 'string' && raw.length > 5) themeName = raw;
+        }
+        const sessionName = themeName || `Analysis ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
+        const saved = await analysesApi.save({
+          name: sessionName,
+          feedback: parsedFeedback,
+          tickets: jiraForPipeline,
+          analysisType: (analysisResult as any).analysis_type || 'comprehensive',
+          result: analysisResult,
+          recommendations: recs,
+          roadmap: [],
+        });
+        dispatch({ type: 'SET_ANALYSIS_NAME', name: sessionName });
+        if (saved?.analysis?.id) {
+          dispatch({ type: 'SET_CURRENT_SESSION', id: saved.analysis.id });
+        }
+      } catch {
+        // silent — auto-save is best-effort, never blocks the user
+      }
     } catch (err: any) {
       setPipelineError(err.message || 'Pipeline failed — please try again.');
       dispatch({ type: 'SET_PIPELINE_STAGE', payload: 'error' });
@@ -606,6 +634,15 @@ export default function TabHome() {
             <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--green)', fontFamily: 'var(--font-display)', letterSpacing: '-0.02em' }}>
               Analysis complete
             </span>
+            {state.currentSessionId && (
+              <span style={{
+                fontSize: 11, fontWeight: 600, color: 'var(--green)',
+                background: 'var(--green-dim)', border: '1px solid rgba(5,150,105,0.25)',
+                borderRadius: 6, padding: '2px 8px', letterSpacing: '0.02em',
+              }}>
+                Saved ✓
+              </span>
+            )}
             {hasRecs && state.recommendations[0] && (
               <span style={{
                 marginLeft: 'auto', fontSize: 11.5, color: 'var(--text-muted)',
