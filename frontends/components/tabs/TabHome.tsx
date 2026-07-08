@@ -357,8 +357,8 @@ export default function TabHome() {
   return (
     <div className="animate-fade-up" style={{ maxWidth: 700 }}>
 
-      {/* ── Incomplete session banner ── */}
-      {hasAnyData && isIdle && (
+      {/* ── Incomplete session banner — only for unsaved new sessions, not when a saved session is loaded ── */}
+      {hasAnyData && isIdle && !state.currentSessionId && (
         <div style={{
           display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
           background: 'rgba(91,76,245,0.06)',

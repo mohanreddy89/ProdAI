@@ -22,6 +22,7 @@ import TabProfile from '@/components/tabs/TabProfile';
 import TabOutcome from '@/components/tabs/TabOutcome';
 import TabStrategicDevTickets from '@/components/tabs/TabStrategicDevTickets';
 import AppTour from '@/components/AppTour';
+import WorkflowStepper from '@/components/WorkflowStepper';
 
 /* index 0 = Home, 1 = Input, 2 = Analysis … 10 = PRD, 11 = Dev Tickets (Generate), 14 = Strategic Dev Tickets */
 const TABS = [
@@ -371,6 +372,10 @@ function DashboardInner() {
 
           <main style={{ flex: 1, overflowY: 'auto', background: 'var(--bg-base)' }}>
             <div style={{ maxWidth: 960, margin: '0 auto', padding: '36px 40px' }}>
+              {/* Stepper: visible on Home/Analysis/Recommendations when session has data */}
+              {[0, 2, 3].includes(state.activeTab) && (
+                <WorkflowStepper />
+              )}
               <WorkflowShell>
                 <TabErrorBoundary key={state.activeTab}>
                   <div className="tab-content-enter">
