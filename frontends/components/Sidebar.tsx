@@ -200,9 +200,11 @@ function SessionRow({
 }) {
   const [hovered,  setHovered]  = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPos,  setMenuPos]  = useState<{ top: number; left: number } | null>(null);
   const [editing,  setEditing]  = useState(false);
   const [draft,    setDraft]    = useState(localName);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const menuRef    = useRef<HTMLDivElement>(null);
+  const kebabRef   = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -212,6 +214,14 @@ function SessionRow({
     document.addEventListener('mousedown', h);
     return () => document.removeEventListener('mousedown', h);
   }, [menuOpen]);
+
+  function openMenu() {
+    if (kebabRef.current) {
+      const rect = kebabRef.current.getBoundingClientRect();
+      setMenuPos({ top: rect.bottom + 4, left: rect.left - 100 });
+    }
+    setMenuOpen(true);
+  }
 
   if (editing) {
     return (
@@ -254,14 +264,14 @@ function SessionRow({
         style={{
           width: '100%', textAlign: 'left',
           padding: '6px 32px 6px 12px',
-          background: isActive ? 'rgba(91,76,245,0.18)' : 'transparent',
+          background: isActive ? 'rgba(91,76,245,0.22)' : 'transparent',
           border: 'none',
           borderLeft: isActive ? '2px solid #7C70F7' : '2px solid transparent',
           cursor: loading ? 'wait' : 'pointer',
           transition: 'background 0.12s', fontFamily: 'var(--font-body)',
           opacity: loading ? 0.6 : 1,
         }}
-        onMouseEnter={e => { if (!isActive) (e.currentTarget as HTMLButtonElement).style.background = 'rgba(255,255,255,0.05)'; }}
+        onMouseEnter={e => { if (!isActive) (e.currentTarget as HTMLButtonElement).style.background = 'rgba(255,255,255,0.1)'; }}
         onMouseLeave={e => { if (!isActive) (e.currentTarget as HTMLButtonElement).style.background = 'transparent'; }}
       >
         <div style={{ fontSize: 11.5, fontWeight: isActive ? 600 : 500, color: isActive ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.72)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -274,12 +284,10 @@ function SessionRow({
 
       {/* Kebab — visible on hover or when menu is open */}
       {(hovered || menuOpen) && !loading && (
-        <div
-          ref={menuRef}
-          style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', zIndex: 10 }}
-        >
+        <div style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', zIndex: 10 }}>
           <button
-            onClick={e => { e.stopPropagation(); setMenuOpen(o => !o); }}
+            ref={kebabRef}
+            onClick={e => { e.stopPropagation(); menuOpen ? setMenuOpen(false) : openMenu(); }}
             style={{
               width: 22, height: 22, borderRadius: 5, border: 'none',
               background: menuOpen ? 'rgba(91,76,245,0.3)' : 'rgba(255,255,255,0.1)',
@@ -290,45 +298,50 @@ function SessionRow({
           >
             <Icon.Dots />
           </button>
+        </div>
+      )}
 
-          {menuOpen && (
-            <div style={{
-              position: 'absolute', right: 0, top: 26, width: 128,
-              background: 'linear-gradient(160deg, #1e1650 0%, #0f0b2e 100%)',
-              border: '1px solid rgba(255,255,255,0.12)', borderRadius: 8,
-              boxShadow: '0 8px 24px rgba(0,0,0,0.55)', overflow: 'hidden', zIndex: 9999,
-            }}>
-              <button
-                onClick={() => { setEditing(true); setDraft(localName); setMenuOpen(false); }}
-                style={{
-                  width: '100%', textAlign: 'left', padding: '7px 11px',
-                  display: 'flex', alignItems: 'center', gap: 7,
-                  background: 'transparent', border: 'none',
-                  fontSize: 12, color: 'rgba(255,255,255,0.72)',
-                  cursor: 'pointer', fontFamily: 'var(--font-body)', transition: 'background 0.1s',
-                }}
-                onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = 'rgba(255,255,255,0.08)'; }}
-                onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = 'transparent'; }}
-              >
-                <Icon.Pencil /> Rename
-              </button>
-              <div style={{ height: 1, background: 'rgba(255,255,255,0.06)' }} />
-              <button
-                onClick={() => { onDelete(); setMenuOpen(false); }}
-                style={{
-                  width: '100%', textAlign: 'left', padding: '7px 11px',
-                  display: 'flex', alignItems: 'center', gap: 7,
-                  background: 'transparent', border: 'none',
-                  fontSize: 12, color: 'rgba(220,80,80,0.85)',
-                  cursor: 'pointer', fontFamily: 'var(--font-body)', transition: 'background 0.1s',
-                }}
-                onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = 'rgba(220,38,38,0.1)'; }}
-                onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = 'transparent'; }}
-              >
-                <Icon.Trash /> Delete
-              </button>
-            </div>
-          )}
+      {/* Dropdown — position:fixed so it escapes panel overflow clipping */}
+      {menuOpen && menuPos && (
+        <div
+          ref={menuRef}
+          style={{
+            position: 'fixed', top: menuPos.top, left: menuPos.left,
+            width: 128, zIndex: 99999,
+            background: 'linear-gradient(160deg, #1e1650 0%, #0f0b2e 100%)',
+            border: '1px solid rgba(255,255,255,0.12)', borderRadius: 8,
+            boxShadow: '0 8px 24px rgba(0,0,0,0.55)', overflow: 'hidden',
+          }}
+        >
+          <button
+            onClick={() => { setEditing(true); setDraft(localName); setMenuOpen(false); }}
+            style={{
+              width: '100%', textAlign: 'left', padding: '7px 11px',
+              display: 'flex', alignItems: 'center', gap: 7,
+              background: 'transparent', border: 'none',
+              fontSize: 12, color: 'rgba(255,255,255,0.72)',
+              cursor: 'pointer', fontFamily: 'var(--font-body)', transition: 'background 0.1s',
+            }}
+            onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = 'rgba(255,255,255,0.08)'; }}
+            onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = 'transparent'; }}
+          >
+            <Icon.Pencil /> Rename
+          </button>
+          <div style={{ height: 1, background: 'rgba(255,255,255,0.06)' }} />
+          <button
+            onClick={() => { onDelete(); setMenuOpen(false); }}
+            style={{
+              width: '100%', textAlign: 'left', padding: '7px 11px',
+              display: 'flex', alignItems: 'center', gap: 7,
+              background: 'transparent', border: 'none',
+              fontSize: 12, color: 'rgba(220,80,80,0.85)',
+              cursor: 'pointer', fontFamily: 'var(--font-body)', transition: 'background 0.1s',
+            }}
+            onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = 'rgba(220,38,38,0.1)'; }}
+            onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = 'transparent'; }}
+          >
+            <Icon.Trash /> Delete
+          </button>
         </div>
       )}
     </div>
@@ -429,14 +442,8 @@ export default function Sidebar({ highlightTab }: { highlightTab?: number | null
         roadmap:         parse(a.roadmap,  []),
       });
 
-      // Land on furthest completed step
-      if (recommendations.length > 0) {
-        dispatch({ type: 'SET_TAB', tab: 3 }); // Recommendations
-      } else if (analysisResult) {
-        dispatch({ type: 'SET_TAB', tab: 2 }); // Analysis
-      } else {
-        dispatch({ type: 'SET_TAB', tab: 0 }); // Home
-      }
+      // Always land on Home so the results card is immediately visible
+      dispatch({ type: 'SET_TAB', tab: 0 });
 
       setSessionsOpen(false);
     } catch {}

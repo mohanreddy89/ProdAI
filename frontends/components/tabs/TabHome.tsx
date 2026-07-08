@@ -215,7 +215,9 @@ export default function TabHome() {
   const { pipelineRunning, pipelineStage } = state;
   const isIdle       = pipelineStage === 'idle' && !pipelineRunning;
   const showProgress = pipelineRunning || (pipelineStage !== 'idle' && pipelineStage !== 'error');
-  const showResults  = pipelineStage === 'complete';
+  // Show results card whenever there's analysis data — not only right after pipeline runs
+  // so that loaded sessions from history also display the results card immediately
+  const showResults  = pipelineStage === 'complete' || (hasAnalysis && !pipelineRunning && pipelineStage !== 'error');
   const showError    = pipelineStage === 'error';
 
   const doneMap = {
@@ -471,8 +473,8 @@ export default function TabHome() {
           onBlur={e  => { e.currentTarget.style.borderColor = 'var(--border-default)'; }}
         />
 
-        {/* Capability strip — hidden while pipeline is running */}
-        {isIdle && <CapabilityStrip />}
+        {/* Capability strip — hidden while running or when results are already available */}
+        {isIdle && !showResults && <CapabilityStrip />}
 
         {/* Upload + Analyse row */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 }}>
