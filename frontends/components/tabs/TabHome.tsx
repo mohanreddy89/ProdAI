@@ -7,6 +7,7 @@ import { runAnalysis } from '@/lib/pipeline/runAnalysis';
 import { runRecommendations } from '@/lib/pipeline/runRecommendations';
 import { analysesApi } from '@/lib/api';
 import type { FeedbackItem, JiraTicket } from '@/lib/types';
+import PrimaryAnswerCard from '@/components/PrimaryAnswerCard';
 
 /* ── icons ── */
 const Icons = {
@@ -99,23 +100,6 @@ const CAPABILITY_PILLS = [
   { icon: CapIcons.Ticket, label: 'Jira tickets'    },
 ];
 
-/* ── Pipeline display steps ── */
-const PIPELINE_STEPS = [
-  { stage: 'parsing',   label: 'Parsing feedback items'  },
-  { stage: 'analysing', label: 'Extracting themes'       },
-  { stage: 'scoring',   label: 'Scoring recommendations' },
-];
-const STAGE_ORDER = ['parsing', 'analysing', 'scoring', 'complete'];
-function stageIndex(s: string) { return STAGE_ORDER.indexOf(s); }
-
-/* Output nav links shown after pipeline completes */
-const OUTPUT_LINKS = [
-  { label: 'Analysis summary',    descKey: 'analysis' as const,   tab: 2,  desc: 'Key themes, pain points, sentiment'  },
-  { label: 'Recommendations',     descKey: 'recs'    as const,    tab: 3,  desc: 'Ranked features with AI reasoning'   },
-  { label: 'Roadmap',             descKey: 'roadmap' as const,    tab: 4,  desc: 'Quarterly plan from priorities'      },
-  { label: 'Product Spec',        descKey: 'spec'    as const,    tab: 5,  desc: 'Full PRD ready to share'             },
-  { label: 'Dev Handoff',         descKey: 'handoff' as const,    tab: 6,  desc: 'Technical spec for dev team'         },
-];
 
 /* Strip WEBVTT timestamps / cue metadata */
 function parseVTT(raw: string): string {
@@ -206,27 +190,12 @@ export default function TabHome() {
   const hasFeedback = state.feedbackItems.length > 0;
   const hasJira     = state.jiraTickets.length > 0;
   const hasAnalysis = !!state.analysisResult;
-  const hasSpec     = !!state.productSpec;
   const hasRecs     = state.recommendations.length > 0;
-  const hasRoadmap  = state.roadmap.length > 0;
-  const hasHandoff  = !!state.handoffPrompt;
-  const hasAnyData  = hasFeedback || hasJira || hasAnalysis;
-
   const { pipelineRunning, pipelineStage } = state;
   const isIdle       = pipelineStage === 'idle' && !pipelineRunning;
   const showProgress = pipelineRunning || (pipelineStage !== 'idle' && pipelineStage !== 'error');
-  // Show results card whenever there's analysis data — not only right after pipeline runs
-  // so that loaded sessions from history also display the results card immediately
   const showResults  = pipelineStage === 'complete' || (hasAnalysis && !pipelineRunning && pipelineStage !== 'error');
   const showError    = pipelineStage === 'error';
-
-  const doneMap = {
-    analysis: hasAnalysis,
-    recs:     hasRecs,
-    roadmap:  hasRoadmap,
-    spec:     hasSpec,
-    handoff:  hasHandoff,
-  };
 
   function go(tab: number) { dispatch({ type: 'SET_TAB', tab }); }
 
@@ -353,14 +322,19 @@ export default function TabHome() {
     go(7);
   }
 
-  /* Best "resume" destination based on what exists in state */
-  const resumeTab = hasAnalysis ? (hasRecs ? 3 : 2) : 2;
+  /* Resume destination — furthest completed step, null when nothing to resume */
+  const resumeTab = (() => {
+    if (hasRecs)                          return 3;
+    if (hasAnalysis)                      return 2;
+    if (hasFeedback || hasJira)           return 1;
+    return null;
+  })();
 
   return (
     <div className="animate-fade-up" style={{ maxWidth: 700 }}>
 
-      {/* ── Incomplete session banner — only for unsaved new sessions, not when a saved session is loaded ── */}
-      {hasAnyData && isIdle && !state.currentSessionId && (
+      {/* ── Incomplete session banner — only when there's data to resume and no active saved session ── */}
+      {resumeTab !== null && isIdle && !state.currentSessionId && (
         <div style={{
           display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
           background: 'rgba(91,76,245,0.06)',
@@ -386,7 +360,7 @@ export default function TabHome() {
           </div>
           <button
             className="btn-secondary"
-            onClick={() => go(resumeTab)}
+            onClick={() => go(resumeTab!)}
             style={{ gap: 5, fontSize: 12, padding: '5px 12px', flexShrink: 0 }}
           >
             Resume <Icons.ArrowRight />
@@ -519,68 +493,23 @@ export default function TabHome() {
         </div>
       </div>
 
-      {/* ── Pipeline progress ── */}
-      {showProgress && (
+      {/* ── Pipeline progress — single updating line ── */}
+      {showProgress && !showResults && (
         <div style={{
+          display: 'flex', alignItems: 'center', gap: 10,
+          padding: '14px 18px', marginBottom: 20,
           background: 'var(--bg-surface)',
           border: '1px solid var(--border-default)',
           borderRadius: 'var(--radius-xl)',
-          padding: '16px 20px',
-          marginBottom: 20,
           boxShadow: 'var(--shadow-sm)',
         }} className="animate-fade-in">
-          <div style={{
-            fontSize: 11, fontWeight: 700, letterSpacing: '0.07em',
-            textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 14,
-            display: 'flex', alignItems: 'center', gap: 8,
-          }}>
-            {showResults ? (
-              <><span style={{ color: 'var(--green)' }}>✓</span> Pipeline complete</>
-            ) : (
-              <><span className="spinner" style={{ width: 10, height: 10 }} /> Running your analysis…</>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {PIPELINE_STEPS.map((step) => {
-              const stepIdx    = stageIndex(step.stage);
-              const currentIdx = stageIndex(pipelineStage);
-              const isDone     = stepIdx < currentIdx || pipelineStage === 'complete';
-              const isRunning  = step.stage === pipelineStage && pipelineRunning;
-              const isPending  = !isDone && !isRunning;
-
-              return (
-                <div key={step.stage} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <div style={{
-                    width: 20, height: 20, borderRadius: '50%', flexShrink: 0,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    background: isDone ? 'var(--green-dim)' : isRunning ? 'var(--accent-dim)' : 'var(--bg-elevated)',
-                    border: `1.5px solid ${isDone ? 'rgba(5,150,105,0.35)' : isRunning ? 'var(--accent-border)' : 'var(--border-default)'}`,
-                  }}>
-                    {isDone ? (
-                      <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="var(--green)" strokeWidth="3" strokeLinecap="round"><polyline points="20 6 9 17 4 12"/></svg>
-                    ) : isRunning ? (
-                      <div style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--accent)', animation: 'pulseAccent 1.2s ease-in-out infinite' }} />
-                    ) : (
-                      <div style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--border-active)' }} />
-                    )}
-                  </div>
-                  <span style={{
-                    fontSize: 13, fontWeight: isRunning ? 600 : 400, flex: 1,
-                    color: isDone ? 'var(--text-secondary)' : isRunning ? 'var(--text-primary)' : 'var(--text-muted)',
-                  }}>
-                    {step.label}
-                  </span>
-                  <span style={{
-                    fontSize: 10.5, fontWeight: 600, opacity: isPending ? 0.5 : 1,
-                    color: isDone ? 'var(--green)' : isRunning ? 'var(--accent)' : 'var(--text-muted)',
-                  }}>
-                    {isDone ? '✓ done' : isRunning ? '◌ running…' : '○ pending'}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+          <span className="spinner" style={{ width: 14, height: 14, flexShrink: 0 }} />
+          <span style={{ fontSize: 14, color: 'var(--text-secondary)', fontWeight: 500 }}>
+            {pipelineStage === 'parsing'   && 'Reading your feedback…'}
+            {pipelineStage === 'analysing' && `Finding patterns across ${state.feedbackItems.length || ''} items…`}
+            {pipelineStage === 'scoring'   && 'Scoring priorities…'}
+            {pipelineStage !== 'parsing' && pipelineStage !== 'analysing' && pipelineStage !== 'scoring' && 'Building your answer…'}
+          </span>
         </div>
       )}
 
@@ -609,101 +538,9 @@ export default function TabHome() {
         </div>
       )}
 
-      {/* ── Results card ── */}
-      {showResults && state.analysisResult && (
-        <div style={{
-          background: 'var(--bg-surface)',
-          border: '1px solid rgba(5,150,105,0.22)',
-          borderRadius: 'var(--radius-xl)',
-          overflow: 'hidden',
-          marginBottom: 20,
-          boxShadow: 'var(--shadow-sm)',
-        }} className="animate-fade-in">
-          {/* Header */}
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 8,
-            padding: '14px 20px',
-            borderBottom: '1px solid var(--border-subtle)',
-            background: 'rgba(5,150,105,0.04)',
-          }}>
-            <div style={{
-              width: 22, height: 22, borderRadius: '50%',
-              background: 'var(--green-dim)', border: '1.5px solid rgba(5,150,105,0.3)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-            }}>
-              <Icons.Check />
-            </div>
-            <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--green)', fontFamily: 'var(--font-display)', letterSpacing: '-0.02em' }}>
-              Analysis complete
-            </span>
-            {state.currentSessionId && (
-              <span style={{
-                fontSize: 11, fontWeight: 600, color: 'var(--green)',
-                background: 'var(--green-dim)', border: '1px solid rgba(5,150,105,0.25)',
-                borderRadius: 6, padding: '2px 8px', letterSpacing: '0.02em',
-              }}>
-                Saved ✓
-              </span>
-            )}
-            {hasRecs && state.recommendations[0] && (
-              <span style={{
-                marginLeft: 'auto', fontSize: 11.5, color: 'var(--text-muted)',
-                background: 'var(--bg-raised)', border: '1px solid var(--border-subtle)',
-                borderRadius: 8, padding: '2px 10px',
-              }}>
-                Top: <strong style={{ color: 'var(--text-primary)' }}>{(state.recommendations[0] as any).feature}</strong>
-                {(state.recommendations[0] as any).rice_score &&
-                  <span style={{ marginLeft: 6, color: 'var(--accent)', fontWeight: 700 }}>{(state.recommendations[0] as any).rice_score} RICE</span>
-                }
-              </span>
-            )}
-          </div>
-
-          {/* Output navigation links */}
-          {OUTPUT_LINKS.map((link, i) => {
-            const done = doneMap[link.descKey];
-            return (
-              <button
-                key={link.label}
-                onClick={() => go(link.tab)}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 12, width: '100%',
-                  padding: '13px 20px', background: 'transparent', border: 'none',
-                  borderBottom: i < OUTPUT_LINKS.length - 1 ? '1px solid var(--border-subtle)' : 'none',
-                  cursor: 'pointer', transition: 'background 0.12s', textAlign: 'left',
-                  fontFamily: 'var(--font-body)',
-                }}
-                onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = 'var(--bg-raised)'; }}
-                onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = 'transparent'; }}
-              >
-                <div style={{
-                  width: 20, height: 20, borderRadius: '50%', flexShrink: 0,
-                  background: done ? 'var(--green-dim)' : 'var(--bg-elevated)',
-                  border: `1.5px solid ${done ? 'rgba(5,150,105,0.3)' : 'var(--border-default)'}`,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  color: done ? 'var(--green)' : 'var(--text-muted)',
-                }}>
-                  {done && <Icons.Check />}
-                </div>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 1 }}>
-                    {link.label}
-                    {link.descKey === 'recs' && hasRecs && (
-                      <span style={{ marginLeft: 6, fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 400 }}>
-                        ({state.recommendations.length})
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{link.desc}</div>
-                </div>
-                <span style={{ color: done ? 'var(--accent)' : 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4, fontSize: 11.5, fontWeight: 600 }}>
-                  {done ? 'Open' : 'Generate'}
-                  <Icons.ChevRight />
-                </span>
-              </button>
-            );
-          })}
-        </div>
+      {/* ── Primary answer card ── */}
+      {showResults && hasRecs && (
+        <PrimaryAnswerCard onGoToTab={go} />
       )}
 
       {/* ── Follow-up input ── */}

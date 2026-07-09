@@ -6,6 +6,89 @@ import { runRecommendations } from '@/lib/pipeline/runRecommendations';
 import { selectFramework, FRAMEWORK_LABELS, FRAMEWORK_DESCRIPTIONS } from '@/lib/frameworkSelector';
 import type { Framework } from '@/lib/frameworkSelector';
 import type { Recommendation } from '@/lib/types';
+import { aiApi } from '@/lib/api';
+import { feedbackContextStr, buildSpecPrompt, extractJson, specToMarkdown, buildDevTicketsPrompt } from '@/lib/prompts';
+
+/* ── Quick push button: spec + tickets in one click ── */
+function QuickPushButton({ rec }: { rec: any }) {
+  const { state, dispatch } = useApp();
+  const [status, setStatus] = useState<'idle' | 'spec' | 'tickets' | 'ready' | 'error'>('idle');
+  const [ticketCount, setTicketCount] = useState(0);
+
+  async function run(e: React.MouseEvent) {
+    e.stopPropagation();
+    if (status !== 'idle') return;
+    setStatus('spec');
+    try {
+      const ctx = feedbackContextStr(state.feedbackItems, state.jiraTickets);
+      const { system: ss, user: su } = buildSpecPrompt(rec, ctx);
+      const { content: sc } = await aiApi.chat(
+        [{ role: 'system', content: ss }, { role: 'user', content: su }], 0.0
+      );
+      const spec = extractJson(sc);
+      dispatch({ type: 'SET_SPEC', spec, feature: rec.feature });
+
+      setStatus('tickets');
+      const specMd = specToMarkdown(spec);
+      const { system: ts, user: tu } = buildDevTicketsPrompt(specMd, 'requirement');
+      const { content: tc } = await aiApi.chat(
+        [{ role: 'system', content: ts }, { role: 'user', content: tu }], 0.0
+      );
+      const raw = extractJson(tc);
+      const tickets = Array.isArray(raw) ? raw : (raw?.tickets ?? []);
+      dispatch({ type: 'SET_DEV_TICKETS', tickets });
+      setTicketCount(tickets.length);
+      setStatus('ready');
+    } catch {
+      setStatus('error');
+    }
+  }
+
+  const base: React.CSSProperties = {
+    fontSize: 11.5, fontWeight: 600, borderRadius: 7, padding: '4px 11px',
+    cursor: 'pointer', fontFamily: 'var(--font-body)', border: 'none',
+    display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0,
+    transition: 'all 0.12s',
+  };
+
+  if (status === 'idle') return (
+    <button onClick={run} style={{ ...base, background: 'var(--accent-dim)', color: 'var(--accent)', border: '1px solid var(--accent-border)' }}
+      onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = 'rgba(91,76,245,0.2)'; }}
+      onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = 'var(--accent-dim)'; }}
+    >
+      Quick push →
+    </button>
+  );
+
+  if (status === 'spec') return (
+    <span style={{ ...base, background: 'var(--bg-elevated)', color: 'var(--text-muted)', border: '1px solid var(--border-subtle)', cursor: 'default' }}>
+      <span className="spinner" style={{ width: 10, height: 10 }} /> Generating spec…
+    </span>
+  );
+
+  if (status === 'tickets') return (
+    <span style={{ ...base, background: 'var(--bg-elevated)', color: 'var(--text-muted)', border: '1px solid var(--border-subtle)', cursor: 'default' }}>
+      <span className="spinner" style={{ width: 10, height: 10 }} /> Creating tickets…
+    </span>
+  );
+
+  if (status === 'ready') return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <span style={{ fontSize: 11.5, color: 'var(--green)', fontWeight: 600 }}>✓ {ticketCount} tickets ready</span>
+      <button onClick={e => { e.stopPropagation(); dispatch({ type: 'SET_TAB', tab: 11 }); }}
+        style={{ ...base, background: 'var(--green-dim)', color: 'var(--green)', border: '1px solid rgba(5,150,105,0.25)' }}>
+        Review →
+      </button>
+    </span>
+  );
+
+  return (
+    <button onClick={e => { e.stopPropagation(); setStatus('idle'); }}
+      style={{ ...base, background: 'var(--red-dim)', color: 'var(--red)', border: '1px solid rgba(220,38,38,0.25)' }}>
+      ✗ Failed — retry
+    </button>
+  );
+}
 
 const TEAM_SIZES = ['Solo (1)', 'Small (2-5)', 'Medium (6-15)', 'Large (16+)'];
 
@@ -323,6 +406,27 @@ export default function TabRecommendations() {
       {recs.length > 0 && (
         <div className="stagger animate-fade-up">
 
+          {/* One-line summary bar */}
+          {recs[0] && (
+            <div style={{
+              padding: '11px 16px', marginBottom: 12,
+              background: 'var(--bg-elevated)',
+              border: '1px solid var(--border-subtle)',
+              borderRadius: 'var(--radius-lg)',
+              fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5,
+            }}>
+              <strong style={{ color: 'var(--text-primary)' }}>Top priority: {(recs[0] as any).feature}</strong>
+              {(recs[0] as any).description && (
+                <span> — {((recs[0] as any).description as string).slice(0, 100)}{((recs[0] as any).description as string).length > 100 ? '…' : ''}</span>
+              )}
+              {(recs[0] as any).rice_score && (
+                <span style={{ marginLeft: 8, fontWeight: 700, color: 'var(--accent)' }}>
+                  RICE {(recs[0] as any).rice_score}
+                </span>
+              )}
+            </div>
+          )}
+
           {/* Status bar */}
           <div className="ai-status-bar">
             <span style={{
@@ -473,6 +577,7 @@ export default function TabRecommendations() {
                         )}
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                        <QuickPushButton rec={rec} />
                         {catStyle ? (
                           <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 6, ...catStyle }}>
                             {badgeLabel}

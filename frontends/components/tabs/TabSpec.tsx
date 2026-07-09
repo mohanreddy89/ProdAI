@@ -49,7 +49,8 @@ export default function TabSpec() {
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [sections, setSections] = useState({ ui: true, data: true, workflow: true, ac: true });
+  const [sections, setSections] = useState({ ui: true, data: false, workflow: false, ac: true });
+  const [fullExpanded, setFullExpanded] = useState(false);
 
   if (!state.recommendations.length) {
     return (
@@ -83,7 +84,8 @@ export default function TabSpec() {
       );
       const spec = extractJson(content);
       dispatch({ type: 'SET_SPEC', spec, feature: selectedRec.feature });
-      setSections({ ui: true, data: true, workflow: true, ac: true });
+      setSections({ ui: true, data: false, workflow: false, ac: true });
+      setFullExpanded(false);
     } catch (e: any) {
       setError(e.message || 'Spec generation failed');
     } finally {
@@ -178,6 +180,24 @@ export default function TabSpec() {
           </div>
 
           <div className="summary-card" style={{ marginBottom: 16 }}>{spec.problem_statement}</div>
+
+          {/* Expand full spec toggle */}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+            <button
+              onClick={() => {
+                const next = !fullExpanded;
+                setFullExpanded(next);
+                setSections({ ui: true, data: next, workflow: next, ac: true });
+              }}
+              style={{
+                fontSize: 11.5, fontWeight: 600, color: 'var(--accent)',
+                background: 'none', border: 'none', cursor: 'pointer',
+                fontFamily: 'var(--font-body)', padding: 0,
+              }}
+            >
+              {fullExpanded ? 'Collapse spec ↑' : 'Expand full spec ↓'}
+            </button>
+          </div>
 
           <Section
             title="UI Changes"
