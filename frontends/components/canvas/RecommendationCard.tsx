@@ -67,6 +67,80 @@ export interface RecommendationCardProps {
   onDragStart: (e: React.DragEvent) => void;
 }
 
+/* ── RICE Evidence breakdown ── */
+function EvidencePill({ label, value, color }: { label: string; value: string | number; color: string }) {
+  return (
+    <div style={{
+      display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1,
+      background: '#F9FAFB', border: '0.5px solid #E5E7EB',
+      borderRadius: 6, padding: '4px 10px', minWidth: 52,
+    }}>
+      <span style={{ fontSize: 13, fontWeight: 700, color, fontFamily: 'monospace', lineHeight: 1 }}>
+        {value}
+      </span>
+      <span style={{ fontSize: 9.5, letterSpacing: '0.04em', color: '#9CA3AF', textTransform: 'uppercase' }}>
+        {label}
+      </span>
+    </div>
+  );
+}
+
+function RiceEvidence({ rec }: { rec: any }) {
+  if (rec.rice_score != null && (rec.reach != null || rec.impact != null)) {
+    return (
+      <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.06em', color: '#9CA3AF', textTransform: 'uppercase', marginRight: 2 }}>
+            RICE breakdown
+          </span>
+          {rec.reach      != null && <EvidencePill label="Reach"     value={rec.reach}               color="#6C63FF" />}
+          {rec.impact     != null && <EvidencePill label="Impact"    value={rec.impact}              color="#00D4AA" />}
+          {rec.confidence != null && <EvidencePill label="Conf %"    value={`${rec.confidence}%`}    color="#F59E0B" />}
+          {rec.effort     != null && <EvidencePill label="Effort wk" value={rec.effort}              color="#6B7280" />}
+        </div>
+        {rec.business_impact && typeof rec.business_impact === 'string' && (
+          <div style={{ fontSize: 12, color: '#6B7280', lineHeight: 1.45, paddingLeft: 2 }}>
+            {rec.business_impact}
+          </div>
+        )}
+      </div>
+    );
+  }
+  if (rec.ice_score != null && (rec.ice_impact != null || rec.ice_confidence != null)) {
+    return (
+      <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.06em', color: '#9CA3AF', textTransform: 'uppercase', marginRight: 2 }}>
+          ICE breakdown
+        </span>
+        {rec.ice_impact     != null && <EvidencePill label="Impact"     value={rec.ice_impact}     color="#6C63FF" />}
+        {rec.ice_confidence != null && <EvidencePill label="Confidence" value={rec.ice_confidence} color="#00D4AA" />}
+        {rec.ice_ease       != null && <EvidencePill label="Ease"       value={rec.ice_ease}       color="#F59E0B" />}
+      </div>
+    );
+  }
+  if (rec.weighted_score != null && rec.ws_user_value != null) {
+    return (
+      <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.06em', color: '#9CA3AF', textTransform: 'uppercase', marginRight: 2 }}>
+          Score
+        </span>
+        {rec.ws_user_value          != null && <EvidencePill label="User Val"  value={rec.ws_user_value}          color="#6C63FF" />}
+        {rec.ws_business_impact     != null && <EvidencePill label="Biz"       value={rec.ws_business_impact}     color="#00D4AA" />}
+        {rec.ws_feasibility         != null && <EvidencePill label="Feasib."   value={rec.ws_feasibility}         color="#F59E0B" />}
+        {rec.ws_strategic_alignment != null && <EvidencePill label="Strategy"  value={rec.ws_strategic_alignment} color="#6B7280" />}
+      </div>
+    );
+  }
+  if (rec.business_impact && typeof rec.business_impact === 'string') {
+    return (
+      <div style={{ marginTop: 6, fontSize: 12, color: '#6B7280', lineHeight: 1.45, paddingLeft: 2 }}>
+        {rec.business_impact}
+      </div>
+    );
+  }
+  return null;
+}
+
 export default function RecommendationCard({
   rec, recIdx, maxScore, section,
   spec, specLoading, specError,
@@ -252,6 +326,9 @@ export default function RecommendationCard({
             </span>
           )}
         </div>
+
+        {/* ── ROW 1b: RICE evidence ── */}
+        <RiceEvidence rec={rec} />
 
         {/* ── ROW 2: customer quote ── */}
         {quotes[0] && (
@@ -756,3 +833,4 @@ const inlineBtnStyle: React.CSSProperties = {
   border: '0.5px solid #E5E7EB', borderRadius: 6, padding: '6px 12px',
   cursor: 'pointer', fontFamily: 'var(--font-body)',
 };
+

@@ -46,7 +46,11 @@ export default function CanvasView() {
   const router = useRouter();
   const { isPro } = usePlan();
 
-  const recs = state.recommendations as any[];
+  const recs = [...(state.recommendations as any[])].sort((a, b) => {
+    const scoreA = a.rice_score ?? a.ice_score ?? a.weighted_total ?? 0;
+    const scoreB = b.rice_score ?? b.ice_score ?? b.weighted_total ?? 0;
+    return scoreB - scoreA;
+  });
   const maxScore = computeMaxScore(recs);
 
   /* ── Per-card lifted state ── */
@@ -81,6 +85,7 @@ export default function CanvasView() {
 
   /* ── Save / share state ── */
   const [saveStatus,  setSaveStatus]  = useState<'idle'|'saving'|'saved'|'error'>('idle');
+  const [showViewSaved, setShowViewSaved] = useState(false);
   const [shareStatus, setShareStatus] = useState<'idle'|'sharing'|'done'|'error'>('idle');
 
   /* ── Toast ── */
@@ -275,6 +280,7 @@ export default function CanvasView() {
       });
       if (saved?.analysis?.id) dispatch({ type: 'SET_CURRENT_SESSION', id: saved.analysis.id });
       setSaveStatus('saved');
+      setShowViewSaved(true);
       showToast('Session saved ✓');
       setTimeout(() => setSaveStatus('idle'), 2500);
     } catch {
@@ -472,6 +478,20 @@ export default function CanvasView() {
               onClick={handleSave}
               disabled={saveStatus === 'saving'}
             />
+            {showViewSaved && (
+              <button
+                onClick={() => { dispatch({ type: 'SET_TAB', tab: 8 }); router.push('/dashboard'); }}
+                style={{
+                  fontSize: 12, fontWeight: 600, color: '#00D4AA',
+                  background: 'rgba(0,212,170,0.08)', border: '0.5px solid rgba(0,212,170,0.35)',
+                  borderRadius: 6, padding: '5px 12px', cursor: 'pointer',
+                  fontFamily: 'var(--font-body)', transition: 'opacity 0.15s',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                View saved →
+              </button>
+            )}
             <TopBarBtn
               label={shareStatus === 'sharing' ? 'Sharing…' : shareStatus === 'done' ? '✓ Copied' : 'Share →'}
               onClick={handleShare}
@@ -489,7 +509,7 @@ export default function CanvasView() {
               Push all to Jira →
             </button>
             <button
-              onClick={() => router.push('/dashboard')}
+              onClick={() => { dispatch({ type: 'SET_TAB', tab: 13 }); router.push('/dashboard'); }}
               style={{
                 fontSize: 12, color: '#6C63FF', background: 'none', border: 'none',
                 cursor: 'pointer', fontFamily: 'var(--font-body)',
