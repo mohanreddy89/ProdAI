@@ -722,7 +722,7 @@ function TicketTree({ tickets }: { tickets: any[] }) {
           </span>
         )}
         <span style={{ fontSize: 10, color: '#9CA3AF', marginLeft: totalSP ? 0 : 'auto' }}>
-          Click to expand
+          {tickets.filter(t => t.type === 'Epic').length} epic · {tickets.filter(t => t.type === 'Story').length} stories · {tickets.filter(t => t.type === 'Task').length} tasks
         </span>
       </div>
 
@@ -750,29 +750,22 @@ function TicketTree({ tickets }: { tickets: any[] }) {
 }
 
 function TicketItem({ ticket, indent }: { ticket: any; indent: number }) {
-  const [open, setOpen] = useState(false);
   const cfg = TICKET_TYPE[ticket.type] ?? TICKET_TYPE.Task;
   const acs: string[] = Array.isArray(ticket.acceptance_criteria) ? ticket.acceptance_criteria : [];
-  const hasDetails = !!(ticket.description || acs.length > 0);
+  const labels: string[] = Array.isArray(ticket.labels) ? ticket.labels.slice(0, 3) : [];
 
   return (
-    <div style={{ marginLeft: indent }}>
-      <button
-        onClick={() => hasDetails && setOpen(v => !v)}
-        style={{
-          width: '100%', textAlign: 'left', background: 'none', border: 'none',
-          cursor: hasDetails ? 'pointer' : 'default', fontFamily: 'var(--font-body)', padding: 0,
-        }}
-      >
-        <div style={{
-          display: 'flex', alignItems: 'flex-start', gap: 8,
-          padding: '6px 10px', borderRadius: 6,
-          background: open ? '#F9FAFB' : 'transparent',
-          transition: 'background 0.1s',
-        }}
-          onMouseEnter={e => { if (hasDetails) (e.currentTarget as HTMLDivElement).style.background = '#F9FAFB'; }}
-          onMouseLeave={e => { if (!open) (e.currentTarget as HTMLDivElement).style.background = 'transparent'; }}
-        >
+    <div style={{ marginLeft: indent, marginBottom: 6 }}>
+      <div style={{
+        background: '#fff',
+        border: '0.5px solid #E5E7EB',
+        borderLeft: `3px solid ${cfg.color}`,
+        borderRadius: 8,
+        padding: '10px 14px',
+        boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+      }}>
+        {/* ── Row 1: type badge + title + sp ── */}
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 6 }}>
           <span style={{
             fontSize: 9, fontWeight: 800, letterSpacing: '0.07em',
             background: cfg.bg, color: cfg.color, border: `1px solid ${cfg.border}`,
@@ -780,50 +773,67 @@ function TicketItem({ ticket, indent }: { ticket: any; indent: number }) {
           }}>
             {cfg.label}
           </span>
-          <span style={{ flex: 1, fontSize: 12.5, fontWeight: 600, color: '#111827', lineHeight: 1.4 }}>
+          <span style={{ flex: 1, fontSize: 13, fontWeight: 600, color: '#111827', lineHeight: 1.35 }}>
             {ticket.title}
           </span>
           {ticket.story_points ? (
             <span style={{
-              fontSize: 10, color: '#9CA3AF', border: '0.5px solid #E5E7EB',
-              borderRadius: 99, padding: '1px 6px', flexShrink: 0,
+              fontSize: 10.5, fontWeight: 700, color: '#6C63FF',
+              background: 'rgba(108,99,255,0.08)', border: '0.5px solid rgba(108,99,255,0.2)',
+              borderRadius: 99, padding: '2px 8px', flexShrink: 0, whiteSpace: 'nowrap',
             }}>
-              {ticket.story_points}sp
+              {ticket.story_points} sp
             </span>
           ) : null}
-          {hasDetails && (
-            <span style={{
-              fontSize: 9, color: '#9CA3AF', flexShrink: 0,
-              display: 'inline-block',
-              transform: open ? 'rotate(180deg)' : 'none',
-              transition: 'transform 0.15s',
-            }}>▼</span>
-          )}
         </div>
-      </button>
-      {open && hasDetails && (
-        <div style={{
-          marginLeft: 10 + indent, marginTop: 2, marginBottom: 6,
-          padding: '8px 12px',
-          background: '#F9FAFB', border: '0.5px solid #E5E7EB',
-          borderLeft: `3px solid ${cfg.border}`, borderRadius: '0 7px 7px 7px',
-        }}>
-          {ticket.description && (
-            <p style={{ fontSize: 12.5, color: '#6B7280', lineHeight: 1.55, margin: '0 0 8px' }}>
-              {ticket.description}
-            </p>
-          )}
-          {acs.map((ac, i) => (
-            <div key={i} style={{ display: 'flex', gap: 7, marginBottom: 4, alignItems: 'flex-start' }}>
-              <span style={{
-                width: 13, height: 13, borderRadius: 3, flexShrink: 0, marginTop: 1,
-                border: `1.5px solid ${cfg.border}`, background: '#fff', display: 'inline-block',
-              }} />
-              <span style={{ fontSize: 12, color: '#374151', lineHeight: 1.5 }}>{ac}</span>
+
+        {/* ── Row 2: description ── */}
+        {ticket.description && (
+          <p style={{
+            fontSize: 12.5, color: '#6B7280', lineHeight: 1.55,
+            margin: '0 0 10px', paddingLeft: 0,
+          }}>
+            {ticket.description}
+          </p>
+        )}
+
+        {/* ── Row 3: acceptance criteria ── */}
+        {acs.length > 0 && (
+          <div style={{ borderTop: '0.5px solid #F3F4F6', paddingTop: 8 }}>
+            <div style={{
+              fontSize: 9.5, fontWeight: 700, letterSpacing: '0.07em', textTransform: 'uppercase',
+              color: '#9CA3AF', marginBottom: 6,
+            }}>
+              Acceptance Criteria
             </div>
-          ))}
-        </div>
-      )}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              {acs.map((ac, i) => (
+                <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                  <span style={{
+                    width: 14, height: 14, borderRadius: 3, flexShrink: 0, marginTop: 1,
+                    border: `1.5px solid ${cfg.border}`, background: '#fff', display: 'inline-block',
+                  }} />
+                  <span style={{ fontSize: 12, color: '#374151', lineHeight: 1.5 }}>{ac}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ── Row 4: labels ── */}
+        {labels.length > 0 && (
+          <div style={{ display: 'flex', gap: 5, marginTop: 8, flexWrap: 'wrap' }}>
+            {labels.map(lbl => (
+              <span key={lbl} style={{
+                fontSize: 10, color: '#6B7280', background: '#F3F4F6',
+                borderRadius: 4, padding: '1px 7px',
+              }}>
+                {lbl}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

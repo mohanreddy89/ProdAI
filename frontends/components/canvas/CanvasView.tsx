@@ -81,7 +81,8 @@ export default function CanvasView() {
   /* ── Follow-up / AI state ── */
   const [aiLoading,   setAiLoading]   = useState(false);
   const [aiResponse,  setAiResponse]  = useState<{ text: string; type: 'info'|'ai' } | null>(null);
-  const [showUpgrade, setShowUpgrade] = useState(false);
+  const [showUpgrade,    setShowUpgrade]    = useState(false);
+  const [upgradeFeature, setUpgradeFeature] = useState('Pro feature');
 
   /* ── Save / share state ── */
   const [saveStatus,  setSaveStatus]  = useState<'idle'|'saving'|'saved'|'error'>('idle');
@@ -335,7 +336,7 @@ export default function CanvasView() {
     }
 
     if (cmd.type === 'push-all') {
-      if (!isPro) { setShowUpgrade(true); return; }
+      if (!isPro) { setUpgradeFeature('Push all to Jira'); setShowUpgrade(true); return; }
       await pushAll();
       return;
     }
@@ -418,7 +419,7 @@ export default function CanvasView() {
 
   return (
     <div style={{ display: 'flex', height: '100vh', background: '#FAFAFA', overflow: 'hidden', position: 'relative' }}>
-      {showUpgrade && <UpgradeModal feature="Push all to Jira" onClose={() => setShowUpgrade(false)} />}
+      {showUpgrade && <UpgradeModal feature={upgradeFeature} onClose={() => setShowUpgrade(false)} />}
 
       {/* ── Toast ── */}
       {toast && (
@@ -498,7 +499,7 @@ export default function CanvasView() {
               disabled={!state.currentSessionId}
             />
             <button
-              onClick={() => { if (!isPro) { setShowUpgrade(true); return; } void pushAll(); }}
+              onClick={() => { if (!isPro) { setUpgradeFeature('Push all to Jira'); setShowUpgrade(true); return; } void pushAll(); }}
               style={{
                 fontSize: 12, fontWeight: 700,
                 background: '#6C63FF', color: '#fff', border: 'none',
@@ -509,7 +510,11 @@ export default function CanvasView() {
               Push all to Jira →
             </button>
             <button
-              onClick={() => { dispatch({ type: 'SET_TAB', tab: 13 }); router.push('/dashboard'); }}
+              onClick={() => {
+                if (!isPro) { setUpgradeFeature('Outcome Tracking'); setShowUpgrade(true); return; }
+                dispatch({ type: 'SET_TAB', tab: 13 });
+                router.push('/dashboard');
+              }}
               style={{
                 fontSize: 12, color: '#6C63FF', background: 'none', border: 'none',
                 cursor: 'pointer', fontFamily: 'var(--font-body)',

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useApp } from '@/contexts/AppContext';
 import type { OutcomeTracking, OutcomeMetric } from '@/lib/types';
 import PlanGate from '@/components/PlanGate';
@@ -30,6 +31,7 @@ function newOutcome(): OutcomeTracking {
 
 export default function TabOutcome() {
   const { state, dispatch } = useApp();
+  const router = useRouter();
   const [showForm, setShowForm] = useState(false);
   const [editTarget, setEditTarget] = useState<OutcomeTracking | null>(null);
   const [form, setForm] = useState<OutcomeTracking>(newOutcome());
@@ -80,7 +82,31 @@ export default function TabOutcome() {
     <PlanGate feature="Outcome Tracking">
     <div className="animate-fade-up">
       <div className="page-header">
-        <h1>Outcome Tracking</h1>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 4 }}>
+          {state.recommendations.length > 0 && (
+            <button
+              onClick={() => router.push('/dashboard/canvas')}
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: 5,
+                fontSize: 12, color: 'var(--text-muted)', background: 'none',
+                border: '1px solid var(--border-default)', borderRadius: 7,
+                padding: '4px 11px', cursor: 'pointer', fontFamily: 'var(--font-body)',
+                transition: 'all 0.13s',
+              }}
+              onMouseEnter={e => {
+                (e.currentTarget as HTMLButtonElement).style.color = 'var(--accent)';
+                (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--accent-border)';
+              }}
+              onMouseLeave={e => {
+                (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-muted)';
+                (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--border-default)';
+              }}
+            >
+              ← Back to canvas
+            </button>
+          )}
+          <h1 style={{ margin: 0 }}>Outcome Tracking</h1>
+        </div>
         <p>Close the loop — track issue → fix → measured result. Your biggest future moat.</p>
       </div>
 
