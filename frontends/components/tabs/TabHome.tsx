@@ -8,7 +8,6 @@ import { runAnalysis } from '@/lib/pipeline/runAnalysis';
 import { runRecommendations } from '@/lib/pipeline/runRecommendations';
 import { analysesApi } from '@/lib/api';
 import type { FeedbackItem, JiraTicket } from '@/lib/types';
-import PrimaryAnswerCard from '@/components/PrimaryAnswerCard';
 
 /* ── icons ── */
 const Icons = {
@@ -187,8 +186,6 @@ export default function TabHome() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.focusTarget]);
   const [pipelineError, setPipelineError] = useState('');
-  const [followUpInput, setFollowUpInput] = useState('');
-
   const hasFeedback = state.feedbackItems.length > 0;
   const hasJira     = state.jiraTickets.length > 0;
   const hasAnalysis = !!state.analysisResult;
@@ -319,13 +316,6 @@ export default function TabHome() {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pipelineRunning, jiraInput, state.jiraTickets, router]);
-
-  function handleFollowUp() {
-    const q = followUpInput.trim();
-    if (!q) return;
-    dispatch({ type: 'SET_PENDING_QUESTION', payload: q });
-    go(7);
-  }
 
   /* Resume destination — furthest completed step, null when nothing to resume */
   const resumeTab = (() => {
@@ -539,35 +529,6 @@ export default function TabHome() {
             }}
           >
             <Icons.Refresh /> Retry
-          </button>
-        </div>
-      )}
-
-      {/* ── Primary answer card ── */}
-      {showResults && hasRecs && (
-        <PrimaryAnswerCard onGoToTab={go} />
-      )}
-
-      {/* ── Follow-up input ── */}
-      {showResults && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }} className="animate-fade-in">
-          <input
-            type="text"
-            className="input"
-            placeholder="Ask a follow-up or give more context…"
-            value={followUpInput}
-            onChange={e => setFollowUpInput(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter') handleFollowUp(); }}
-            style={{ flex: 1, fontSize: 13 }}
-          />
-          <button
-            className="btn-secondary"
-            onClick={handleFollowUp}
-            disabled={!followUpInput.trim()}
-            style={{ gap: 5, padding: '8px 14px', flexShrink: 0 }}
-          >
-            <Icons.Send />
-            Send
           </button>
         </div>
       )}

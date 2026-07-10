@@ -1,247 +1,281 @@
 'use client';
 
-import { useState, useRef, useCallback } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/contexts/AppContext';
-import { analysesApi, aiApi } from '@/lib/api';
-import { feedbackContextStr, buildAskSystemPrompt } from '@/lib/prompts';
-import RecommendationCard, { type CardHandle } from './RecommendationCard';
+import { usePlan } from '@/hooks/usePlan';
+import UpgradeModal from '@/components/UpgradeModal';
+import { analysesApi, shareApi, aiApi, jiraApi } from '@/lib/api';
+import {
+  feedbackContextStr, buildSpecPrompt, buildDevTicketsPrompt,
+  buildPRDPrompt, buildAskSystemPrompt, extractJson,
+  specToMarkdown,
+} from '@/lib/prompts';
+import LeftPanel from './LeftPanel';
+import RightPanel from './RightPanel';
+import RecommendationCard from './RecommendationCard';
+import SectionDivider from './SectionDivider';
+import FollowUpBar from './FollowUpBar';
+import { parseFollowUp } from '@/lib/canvas/parseFollowUp';
+import { formatForCursor } from '@/lib/canvas/formatForCursor';
+import { formatForClaudeCode } from '@/lib/canvas/formatForClaudeCode';
 
 type SectionKey = 'build-first' | 'then-build' | 'next-sprint' | 'later';
+type RightTab = 'spec' | 'dev-tasks' | 'prd';
 
-const SECTION_CONFIG: Array<{ key: SectionKey; label: string; description: string }> = [
-  { key: 'build-first', label: 'BUILD FIRST',  description: 'Highest priority — ship this sprint' },
-  { key: 'then-build',  label: 'THEN BUILD',   description: 'High impact — next sprint' },
-  { key: 'next-sprint', label: 'NEXT SPRINT',  description: 'Valuable — plan for next cycle' },
-  { key: 'later',       label: 'LATER',        description: 'Backlog — revisit quarterly' },
+const SECTION_CONFIG: Array<{ key: SectionKey; label: string }> = [
+  { key: 'build-first', label: 'BUILD FIRST' },
+  { key: 'then-build',  label: 'THEN BUILD'  },
+  { key: 'next-sprint', label: 'NEXT SPRINT' },
+  { key: 'later',       label: 'LATER'       },
 ];
 
-function defaultHorizon(idx: number): SectionKey {
-  if (idx === 0) return 'build-first';
-  if (idx <= 2)  return 'then-build';
-  if (idx <= 4)  return 'next-sprint';
+function defaultSection(idx: number): SectionKey {
+  if (idx === 0)      return 'build-first';
+  if (idx <= 2)       return 'then-build';
+  if (idx <= 4)       return 'next-sprint';
   return 'later';
 }
 
 function computeMaxScore(recs: any[]): number {
-  const vals = recs.map(r => r.rice_score ?? r.ice_score ?? r.weighted_total ?? 0);
-  return Math.max(...vals, 1);
+  return Math.max(...recs.map(r => r.rice_score ?? r.ice_score ?? r.weighted_total ?? 0), 1);
 }
 
-/* ── Later section (collapsed summary row by default) ── */
-function LaterSection({
-  items,
-  maxScore,
-  cardRefs,
-  onTicketsChange,
-  onMoveToSection,
-}: {
-  items: Array<{ recIdx: number; rec: any }>;
-  maxScore: number;
-  cardRefs: React.MutableRefObject<(CardHandle | null)[]>;
-  onTicketsChange: (recIdx: number, tickets: any[]) => void;
-  onMoveToSection: (recIdx: number, section: SectionKey) => void;
-}) {
-  const [expanded, setExpanded] = useState(false);
-
-  if (!expanded) {
-    return (
-      <button
-        onClick={() => setExpanded(true)}
-        style={{
-          width: '100%', textAlign: 'left',
-          background: 'var(--bg-surface)',
-          border: '1px solid var(--border-subtle)',
-          borderRadius: 'var(--radius-lg)',
-          padding: '12px 18px',
-          cursor: 'pointer', fontFamily: 'var(--font-body)',
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          transition: 'border-color 0.12s',
-        }}
-        onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--border-active)'; }}
-        onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--border-subtle)'; }}
-      >
-        <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-          <strong style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{items.length}</strong>{' '}
-          more —{' '}
-          <span style={{ fontSize: 12.5 }}>
-            {items.slice(0, 3).map(({ rec }) => rec.feature).join(' · ')}
-            {items.length > 3 ? ` · +${items.length - 3} more` : ''}
-          </span>
-        </span>
-        <span style={{ fontSize: 11, color: 'var(--text-muted)', flexShrink: 0, marginLeft: 12 }}>Expand ↓</span>
-      </button>
-    );
-  }
-
-  return (
-    <div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {items.map(({ recIdx, rec }) => (
-          <RecommendationCard
-            key={recIdx}
-            rec={rec}
-            recIdx={recIdx}
-            maxScore={maxScore}
-            defaultExpanded={false}
-            ref={(el) => { cardRefs.current[recIdx] = el; }}
-            onTicketsChange={(tickets) => onTicketsChange(recIdx, tickets)}
-            onMoveToSection={(section) => onMoveToSection(recIdx, section)}
-          />
-        ))}
-      </div>
-      <button
-        onClick={() => setExpanded(false)}
-        style={{
-          marginTop: 10, fontSize: 12, color: 'var(--text-muted)',
-          background: 'none', border: 'none', cursor: 'pointer',
-          fontFamily: 'var(--font-body)', padding: '4px 0',
-        }}
-      >
-        Collapse ↑
-      </button>
-    </div>
-  );
-}
-
-/* ── Main canvas ── */
 export default function CanvasView() {
   const { state, dispatch } = useApp();
   const router = useRouter();
+  const { isPro } = usePlan();
 
   const recs = state.recommendations as any[];
   const maxScore = computeMaxScore(recs);
 
-  /* Card refs for programmatic control */
-  const cardRefs = useRef<(CardHandle | null)[]>([]);
+  /* ── Per-card lifted state ── */
+  const [cardSpecs,           setCardSpecs]           = useState<Record<number, any>>({});
+  const [cardSpecLoading,     setCardSpecLoading]     = useState<Record<number, boolean>>({});
+  const [cardSpecErrors,      setCardSpecErrors]      = useState<Record<number, string>>({});
+  const [cardTickets,         setCardTickets]         = useState<Record<number, any[]>>({});
+  const [cardTicketsLoading,  setCardTicketsLoading]  = useState<Record<number, boolean>>({});
+  const [cardTicketsErrors,   setCardTicketsErrors]   = useState<Record<number, string>>({});
+  const [cardPrds,            setCardPrds]            = useState<Record<number, any>>({});
+  const [cardPrdLoading,      setCardPrdLoading]      = useState<Record<number, boolean>>({});
+  const [cardJiraStatus,      setCardJiraStatus]      = useState<Record<number, 'idle'|'pushing'|'done'|'error'>>({});
+  const [cardJiraPushed,      setCardJiraPushed]      = useState<Record<number, number>>({});
+  const [expandedCards,       setExpandedCards]       = useState<Set<number>>(new Set([0]));
+  const [prdExpandedCards,    setPrdExpandedCards]    = useState<Set<number>>(new Set());
 
-  /* Per-card horizon overrides (for "move X to later" etc) */
+  /* ── Panel / navigation state ── */
+  const [rightPanelOpen,    setRightPanelOpen]    = useState(false);
+  const [rightPanelRecIdx,  setRightPanelRecIdx]  = useState<number | null>(null);
+  const [rightPanelTab,     setRightPanelTab]     = useState<RightTab>('spec');
+
+  /* ── Drag / section state ── */
   const [horizonOverrides, setHorizonOverrides] = useState<Record<number, SectionKey>>({});
+  const [manuallyMoved,    setManuallyMoved]    = useState<Set<number>>(new Set());
+  const [draggingIdx,      setDraggingIdx]      = useState<number | null>(null);
+  const [laterExpanded,    setLaterExpanded]    = useState(false);
 
-  /* Per-card ticket collections (for "push all") */
-  const [cardTickets, setCardTickets] = useState<Record<number, any[]>>({});
+  /* ── Follow-up / AI state ── */
+  const [aiLoading,   setAiLoading]   = useState(false);
+  const [aiResponse,  setAiResponse]  = useState<{ text: string; type: 'info'|'ai' } | null>(null);
+  const [showUpgrade, setShowUpgrade] = useState(false);
 
-  /* Follow-up bar state */
-  const [followUp, setFollowUp] = useState('');
-  const [aiResponse, setAiResponse] = useState<{ text: string; type: 'info' | 'ai' } | null>(null);
-  const [aiLoading, setAiLoading] = useState(false);
+  /* ── Save / share state ── */
+  const [saveStatus,  setSaveStatus]  = useState<'idle'|'saving'|'saved'|'error'>('idle');
+  const [shareStatus, setShareStatus] = useState<'idle'|'sharing'|'done'|'error'>('idle');
 
-  /* Save state */
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-
-  function getHorizon(idx: number): SectionKey {
-    return horizonOverrides[idx] ?? defaultHorizon(idx);
+  /* ── Toast ── */
+  const [toast, setToast] = useState<string | null>(null);
+  function showToast(msg: string) {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2500);
   }
 
-  /* Group recs by section */
+  /* Scroll refs for card navigation */
+  const cardScrollRefs = useRef<Record<number, HTMLDivElement | null>>({});
+
+  /* ── Derived ── */
+  function getSection(idx: number): SectionKey {
+    return horizonOverrides[idx] ?? defaultSection(idx);
+  }
+
   const sectionItems: Record<SectionKey, Array<{ recIdx: number; rec: any }>> = {
     'build-first': [], 'then-build': [], 'next-sprint': [], 'later': [],
   };
-  recs.forEach((rec, idx) => {
-    sectionItems[getHorizon(idx)].push({ recIdx: idx, rec });
-  });
+  recs.forEach((rec, idx) => sectionItems[getSection(idx)].push({ recIdx: idx, rec }));
 
-  /* Follow-up handler */
-  const handleFollowUp = useCallback(async () => {
-    const text = followUp.trim();
-    if (!text || aiLoading) return;
-    setFollowUp('');
+  const panelRec = rightPanelRecIdx !== null ? recs[rightPanelRecIdx] : null;
+  const panelDisplayScore = panelRec && rightPanelRecIdx !== null
+    ? ((() => {
+        const raw = panelRec.rice_score ?? panelRec.ice_score ?? panelRec.weighted_total ?? null;
+        return raw != null ? Math.round((raw / maxScore) * 1000) : null;
+      })())
+    : null;
 
-    const lower = text.toLowerCase();
-
-    /* "move X to Y" */
-    const moveMatch = lower.match(/^move\s+(.+?)\s+to\s+(later|next sprint|now|build first|then build)/);
-    if (moveMatch) {
-      const fragment = moveMatch[1].trim();
-      const dest = moveMatch[2].trim();
-      const sectionMap: Record<string, SectionKey> = {
-        'later': 'later', 'next sprint': 'next-sprint', 'now': 'build-first',
-        'build first': 'build-first', 'then build': 'then-build',
-      };
-      const idx = recs.findIndex(r => r.feature?.toLowerCase().includes(fragment));
-      if (idx !== -1) {
-        setHorizonOverrides(prev => ({ ...prev, [idx]: sectionMap[dest] || 'later' }));
-        setAiResponse({ text: `Moved "${recs[idx].feature}" to ${dest}.`, type: 'info' });
-      } else {
-        setAiResponse({ text: `No recommendation matched "${fragment}".`, type: 'info' });
-      }
-      return;
-    }
-
-    /* "what if we delay X" */
-    const delayMatch = lower.match(/delay\s+(.+)/);
-    if (delayMatch) {
-      const fragment = delayMatch[1].trim();
-      const idx = recs.findIndex(r => r.feature?.toLowerCase().includes(fragment));
-      if (idx !== -1) {
-        setHorizonOverrides(prev => ({ ...prev, [idx]: 'later' }));
-        setAiResponse({ text: `Moved "${recs[idx].feature}" to Later.`, type: 'info' });
-      } else {
-        setAiResponse({ text: `No recommendation matched "${fragment}".`, type: 'info' });
-      }
-      return;
-    }
-
-    /* "push all to jira" */
-    if (/push all|push everything/.test(lower)) {
-      const all = Object.values(cardTickets).flat();
-      if (all.length === 0) {
-        setAiResponse({ text: 'No tickets generated yet. Expand a card and click "Generate tickets" first.', type: 'info' });
-      } else {
-        setAiResponse({ text: `${all.length} tickets ready. Use "Push to Jira" on each expanded card.`, type: 'info' });
-      }
-      return;
-    }
-
-    /* "generate spec for X" */
-    const genMatch = lower.match(/^generate\s+(?:spec|prd)\s+(?:for\s+)?(.+)/);
-    if (genMatch) {
-      const fragment = genMatch[1].trim();
-      const idx = recs.findIndex(r => r.feature?.toLowerCase().includes(fragment));
-      if (idx !== -1) {
-        cardRefs.current[idx]?.triggerSpecGeneration();
-        setAiResponse({ text: `Generating spec for "${recs[idx].feature}"…`, type: 'info' });
-      } else {
-        setAiResponse({ text: `No recommendation matched "${fragment}".`, type: 'info' });
-      }
-      return;
-    }
-
-    /* Default → Ask AI */
-    setAiLoading(true);
+  /* ── Spec generation ── */
+  async function generateSpec(recIdx: number) {
+    if (cardSpecs[recIdx] || cardSpecLoading[recIdx]) return;
+    setCardSpecLoading(prev => ({ ...prev, [recIdx]: true }));
+    setCardSpecErrors(prev => ({ ...prev, [recIdx]: '' }));
     try {
+      const rec = recs[recIdx];
       const ctx = feedbackContextStr(state.feedbackItems, state.jiraTickets);
-      const systemPrompt = buildAskSystemPrompt(ctx);
+      const { system, user } = buildSpecPrompt(rec, ctx);
       const { content } = await aiApi.chat(
-        [{ role: 'system', content: systemPrompt }, { role: 'user', content: text }],
-        0.3
+        [{ role: 'system', content: system }, { role: 'user', content: user }], 0.0
       );
-      setAiResponse({ text: content, type: 'ai' });
-    } catch {
-      setAiResponse({ text: 'Could not get a response. Please try again.', type: 'info' });
+      setCardSpecs(prev => ({ ...prev, [recIdx]: extractJson(content) }));
+    } catch (e: any) {
+      setCardSpecErrors(prev => ({ ...prev, [recIdx]: e.message || 'Failed to generate spec.' }));
     } finally {
-      setAiLoading(false);
+      setCardSpecLoading(prev => ({ ...prev, [recIdx]: false }));
     }
-  }, [followUp, aiLoading, recs, cardTickets, state.feedbackItems, state.jiraTickets]);
+  }
 
-  /* Save handler */
+  /* ── Ticket generation ── */
+  async function generateTickets(recIdx: number) {
+    const spec = cardSpecs[recIdx];
+    if (!spec || cardTicketsLoading[recIdx] || (cardTickets[recIdx]?.length ?? 0) > 0) return;
+    setCardTicketsLoading(prev => ({ ...prev, [recIdx]: true }));
+    setCardTicketsErrors(prev => ({ ...prev, [recIdx]: '' }));
+    try {
+      const md = specToMarkdown(spec);
+      const { system, user } = buildDevTicketsPrompt(md, 'requirement');
+      const { content } = await aiApi.chat(
+        [{ role: 'system', content: system }, { role: 'user', content: user }], 0.0
+      );
+      const raw = extractJson(content);
+      const tickets: any[] = Array.isArray(raw) ? raw : (raw?.tickets ?? []);
+      setCardTickets(prev => ({ ...prev, [recIdx]: tickets }));
+    } catch (e: any) {
+      setCardTicketsErrors(prev => ({ ...prev, [recIdx]: e.message || 'Failed to generate tickets.' }));
+    } finally {
+      setCardTicketsLoading(prev => ({ ...prev, [recIdx]: false }));
+    }
+  }
+
+  /* ── PRD generation ── */
+  async function generatePrd(recIdx: number) {
+    const spec = cardSpecs[recIdx];
+    if (!spec || cardPrdLoading[recIdx] || cardPrds[recIdx]) return;
+    setCardPrdLoading(prev => ({ ...prev, [recIdx]: true }));
+    try {
+      const md = specToMarkdown(spec);
+      const { system, user } = buildPRDPrompt(md);
+      const { content } = await aiApi.chat(
+        [{ role: 'system', content: system }, { role: 'user', content: user }], 0.2
+      );
+      setCardPrds(prev => ({ ...prev, [recIdx]: extractJson(content) }));
+    } catch {} finally {
+      setCardPrdLoading(prev => ({ ...prev, [recIdx]: false }));
+    }
+  }
+
+  /* ── Jira push per card ── */
+  async function pushToJira(recIdx: number) {
+    const tickets = cardTickets[recIdx] || [];
+    if (!tickets.length || cardJiraStatus[recIdx] === 'pushing') return;
+    setCardJiraStatus(prev => ({ ...prev, [recIdx]: 'pushing' }));
+    setCardJiraPushed(prev => ({ ...prev, [recIdx]: 0 }));
+    try {
+      let pushed = 0;
+      for (const ticket of tickets) {
+        await jiraApi.create({
+          title: ticket.title, description: ticket.description,
+          priority: ticket.priority, acceptanceCriteria: ticket.acceptance_criteria,
+          ticketType: ticket.type,
+        });
+        pushed++;
+        setCardJiraPushed(prev => ({ ...prev, [recIdx]: pushed }));
+      }
+      setCardJiraStatus(prev => ({ ...prev, [recIdx]: 'done' }));
+      showToast(`✓ ${pushed} tickets pushed to Jira`);
+    } catch {
+      setCardJiraStatus(prev => ({ ...prev, [recIdx]: 'error' }));
+    }
+  }
+
+  /* ── Push all tickets ── */
+  async function pushAll() {
+    const all = Object.entries(cardTickets).filter(([, t]) => t?.length > 0);
+    if (!all.length) {
+      showToast('No tickets generated yet. Expand cards and generate tickets first.');
+      return;
+    }
+    let total = 0;
+    for (const [idxStr] of all) {
+      const idx = Number(idxStr);
+      if (cardJiraStatus[idx] !== 'done') {
+        await pushToJira(idx);
+        total += (cardTickets[idx] || []).length;
+      }
+    }
+    showToast(`✓ ${total} tickets pushed to Jira`);
+  }
+
+  /* ── Copy formatters ── */
+  async function copyForCursor(recIdx: number) {
+    const text = formatForCursor(recs[recIdx], cardSpecs[recIdx], cardTickets[recIdx] || []);
+    await navigator.clipboard.writeText(text).catch(() => {});
+    showToast('Copied for Cursor ✓');
+  }
+
+  async function copyForClaude(recIdx: number) {
+    const text = formatForClaudeCode(recs[recIdx], cardSpecs[recIdx], cardTickets[recIdx] || []);
+    await navigator.clipboard.writeText(text).catch(() => {});
+    showToast('Copied for Claude Code ✓');
+  }
+
+  /* ── Panel open ── */
+  function openPanel(recIdx: number, tab: RightTab = 'spec') {
+    setRightPanelRecIdx(recIdx);
+    setRightPanelTab(tab);
+    setRightPanelOpen(true);
+    if (!cardSpecs[recIdx] && !cardSpecLoading[recIdx]) {
+      void generateSpec(recIdx);
+    }
+  }
+
+  /* ── Nav click from left panel ── */
+  function handleNavClick(recIdx: number) {
+    openPanel(recIdx);
+    const el = cardScrollRefs.current[recIdx];
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  /* ── Drag and drop ── */
+  function handleDragStart(e: React.DragEvent, recIdx: number) {
+    setDraggingIdx(recIdx);
+    e.dataTransfer.setData('text/plain', String(recIdx));
+    e.dataTransfer.effectAllowed = 'move';
+  }
+
+  function handleDropOnSection(e: React.DragEvent, section: SectionKey) {
+    e.preventDefault();
+    const idx = Number(e.dataTransfer.getData('text/plain'));
+    if (!isNaN(idx)) {
+      setHorizonOverrides(prev => ({ ...prev, [idx]: section }));
+      setManuallyMoved(prev => new Set([...prev, idx]));
+      showToast(`Moved "${recs[idx]?.feature}" to ${section.replace('-', ' ')}`);
+    }
+    setDraggingIdx(null);
+  }
+
+  function handleDragOver(e: React.DragEvent) { e.preventDefault(); }
+
+  /* ── Save ── */
   async function handleSave() {
     if (saveStatus === 'saving') return;
     setSaveStatus('saving');
     try {
       const saved = await analysesApi.save({
         name: state.currentAnalysisName || `Analysis ${new Date().toLocaleDateString()}`,
-        feedback: state.feedbackItems,
-        tickets: state.jiraTickets,
+        feedback: state.feedbackItems, tickets: state.jiraTickets,
         analysisType: (state.analysisResult as any)?.analysis_type || 'comprehensive',
-        result: state.analysisResult!,
-        recommendations: state.recommendations,
-        roadmap: [],
+        result: state.analysisResult!, recommendations: state.recommendations, roadmap: [],
       });
-      if (saved?.analysis?.id) {
-        dispatch({ type: 'SET_CURRENT_SESSION', id: saved.analysis.id });
-      }
+      if (saved?.analysis?.id) dispatch({ type: 'SET_CURRENT_SESSION', id: saved.analysis.id });
       setSaveStatus('saved');
+      showToast('Session saved ✓');
       setTimeout(() => setSaveStatus('idle'), 2500);
     } catch {
       setSaveStatus('error');
@@ -249,250 +283,493 @@ export default function CanvasView() {
     }
   }
 
+  /* ── Share ── */
+  async function handleShare() {
+    if (!state.currentSessionId || shareStatus === 'sharing') return;
+    setShareStatus('sharing');
+    try {
+      const { shareLink } = await shareApi.create(state.currentSessionId);
+      const url = shareLink?.url || shareLink?.shareUrl || '';
+      if (url) {
+        await navigator.clipboard.writeText(url).catch(() => {});
+        showToast('Share link copied ✓');
+      }
+      setShareStatus('done');
+      setTimeout(() => setShareStatus('idle'), 2500);
+    } catch {
+      setShareStatus('error');
+      setTimeout(() => setShareStatus('idle'), 3000);
+    }
+  }
+
+  /* ── Follow-up handler ── */
+  const handleFollowUp = useCallback(async (text: string) => {
+    const cmd = parseFollowUp(text);
+
+    if (cmd.type === 'move') {
+      const idx = recs.findIndex(r => r.feature?.toLowerCase().includes(cmd.fragment.toLowerCase()));
+      if (idx !== -1) {
+        setHorizonOverrides(prev => ({ ...prev, [idx]: cmd.section }));
+        setManuallyMoved(prev => new Set([...prev, idx]));
+        showToast(`Moved "${recs[idx].feature}" to ${cmd.section.replace('-', ' ')}`);
+      } else {
+        showToast(`No recommendation matched "${cmd.fragment}"`);
+      }
+      return;
+    }
+
+    if (cmd.type === 'delay') {
+      const idx = recs.findIndex(r => r.feature?.toLowerCase().includes(cmd.fragment.toLowerCase()));
+      if (idx !== -1) {
+        setHorizonOverrides(prev => ({ ...prev, [idx]: 'later' }));
+        setManuallyMoved(prev => new Set([...prev, idx]));
+        showToast(`Moved "${recs[idx].feature}" to later`);
+      }
+      return;
+    }
+
+    if (cmd.type === 'push-all') {
+      if (!isPro) { setShowUpgrade(true); return; }
+      await pushAll();
+      return;
+    }
+
+    if (cmd.type === 'generate-prd') {
+      const idx = recs.findIndex(r => r.feature?.toLowerCase().includes(cmd.fragment.toLowerCase()));
+      if (idx !== -1) {
+        openPanel(idx, 'prd');
+        if (!cardSpecs[idx] && !cardSpecLoading[idx]) await generateSpec(idx);
+        cardScrollRefs.current[idx]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        showToast(`Generating PRD for "${recs[idx].feature}"…`);
+      }
+      return;
+    }
+
+    if (cmd.type === 'show-all') {
+      setLaterExpanded(true);
+      showToast('Showing all priorities');
+      return;
+    }
+
+    if (cmd.type === 'explain') {
+      const idx = recs.findIndex(r => r.feature?.toLowerCase().includes(cmd.fragment.toLowerCase()));
+      if (idx !== -1) {
+        openPanel(idx, 'spec');
+        cardScrollRefs.current[idx]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+    }
+
+    /* Default → AI */
+    setAiLoading(true);
+    setAiResponse(null);
+    try {
+      const ctx = feedbackContextStr(state.feedbackItems, state.jiraTickets);
+      const systemPrompt = buildAskSystemPrompt(ctx);
+      const { content } = await aiApi.chat(
+        [{ role: 'system', content: systemPrompt }, { role: 'user', content: text }], 0.3
+      );
+      setAiResponse({ text: content, type: 'ai' });
+    } catch {
+      setAiResponse({ text: 'Could not get a response. Try again.', type: 'info' });
+    } finally {
+      setAiLoading(false);
+    }
+  }, [recs, cardSpecs, cardSpecLoading, cardTickets, state.feedbackItems, state.jiraTickets, isPro]);
+
+  /* Session summary for top bar */
+  const analysisResult = state.analysisResult as any;
+  const topTheme = (() => {
+    const themes = analysisResult?.key_themes || [];
+    if (Array.isArray(themes) && themes.length > 0) {
+      const t = themes[0];
+      return typeof t === 'string' ? t : (t?.name || t?.theme || '');
+    }
+    return '';
+  })();
+  const sessionTitle = topTheme
+    ? `${topTheme} · ${recs.length} priorit${recs.length === 1 ? 'y' : 'ies'} identified`
+    : `${recs.length} priorit${recs.length === 1 ? 'y' : 'ies'} identified`;
+
+  const RIGHT_PANEL_WIDTH = 320;
+  const LEFT_PANEL_WIDTH  = 280;
+  const rightOffset = rightPanelOpen ? RIGHT_PANEL_WIDTH : 0;
+
+  /* Build nav items for left panel */
+  const navItems = recs.map((rec: any, idx: number) => {
+    const raw = rec.rice_score ?? rec.ice_score ?? rec.weighted_total ?? null;
+    const ds = raw != null ? Math.round((raw / maxScore) * 1000) : null;
+    return { recIdx: idx, feature: rec.feature || '', section: getSection(idx), displayScore: ds };
+  });
+
+  /* First-card spec generation on mount */
+  useEffect(() => {
+    if (recs.length > 0 && !cardSpecs[0] && !cardSpecLoading[0]) {
+      void generateSpec(0);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
-    <div style={{
-      display: 'flex', flexDirection: 'column',
-      height: '100vh', background: 'var(--bg-base)',
-      overflow: 'hidden',
-    }}>
+    <div style={{ display: 'flex', height: '100vh', background: '#FAFAFA', overflow: 'hidden', position: 'relative' }}>
+      {showUpgrade && <UpgradeModal feature="Push all to Jira" onClose={() => setShowUpgrade(false)} />}
 
-      {/* ── TOP BAR ── */}
-      <div style={{
-        height: 48, flexShrink: 0,
-        padding: '0 24px',
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        background: 'var(--bg-surface)',
-        borderBottom: '1px solid var(--border-subtle)',
-        zIndex: 100,
-      }}>
-        {/* Left */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 13.5, letterSpacing: '-0.03em', fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
-            <div style={{
-              width: 22, height: 22, borderRadius: 5,
-              background: 'linear-gradient(135deg,#7C70F7,#5B4CF5)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-            }}>
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none">
-                <polygon points="12 2 22 7 12 12 2 7" fill="white"/>
-                <polyline points="2 12 12 17 22 12" stroke="white" strokeWidth="2" fill="none" opacity="0.8"/>
-              </svg>
-            </div>
-            ProdAI
+      {/* ── Toast ── */}
+      {toast && (
+        <div style={{
+          position: 'fixed', bottom: 80, left: '50%', transform: 'translateX(-50%)',
+          background: '#111827', color: '#fff', borderRadius: 6, padding: '8px 16px',
+          fontSize: 12, fontWeight: 600, zIndex: 9999, whiteSpace: 'nowrap',
+          pointerEvents: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.2)',
+        }}>
+          {toast}
+        </div>
+      )}
+
+      {/* ── LEFT PANEL ── */}
+      <LeftPanel
+        feedbackCount={state.feedbackItems.length}
+        ticketCount={state.jiraTickets.length}
+        analysisResult={analysisResult}
+        navItems={navItems}
+        activeRecIdx={rightPanelRecIdx}
+        onNavClick={handleNavClick}
+      />
+
+      {/* ── CENTER + RIGHT wrapper ── */}
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', marginLeft: LEFT_PANEL_WIDTH, overflow: 'hidden' }}>
+
+        {/* ── TOP BAR ── */}
+        <div style={{
+          height: 48, flexShrink: 0,
+          background: '#fff',
+          borderBottom: '0.5px solid #E5E7EB',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          padding: '0 24px', zIndex: 100,
+        }}>
+          {/* Left: breadcrumb */}
+          <div style={{ fontSize: 12, color: '#9CA3AF' }}>
+            ProdAI / Session
           </div>
-          <span style={{ width: 1, height: 14, background: 'var(--border-subtle)', display: 'inline-block' }} />
-          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            {state.feedbackItems.length > 0 && (
-              <><strong style={{ color: 'var(--text-secondary)' }}>{state.feedbackItems.length}</strong> feedback</>
-            )}
-            {state.feedbackItems.length > 0 && state.jiraTickets.length > 0 && ' · '}
-            {state.jiraTickets.length > 0 && (
-              <><strong style={{ color: 'var(--text-secondary)' }}>{state.jiraTickets.length}</strong> tickets</>
-            )}
-            {recs.length > 0 && (
-              <span style={{ marginLeft: 8, color: 'var(--accent)', fontWeight: 600 }}>· {recs.length} recommendations</span>
-            )}
-          </span>
-        </div>
 
-        {/* Right */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button
-            onClick={handleSave}
-            disabled={saveStatus === 'saving'}
-            style={{
-              fontSize: 12, fontWeight: 600, padding: '5px 12px',
-              borderRadius: 7, border: '1px solid var(--border-default)',
-              background: saveStatus === 'saved' ? 'var(--green-dim)' : 'var(--bg-elevated)',
-              color: saveStatus === 'saved' ? 'var(--green)' : saveStatus === 'error' ? 'var(--red)' : 'var(--text-secondary)',
-              cursor: saveStatus === 'saving' ? 'default' : 'pointer',
-              fontFamily: 'var(--font-body)', transition: 'all 0.15s',
-              display: 'flex', alignItems: 'center', gap: 5,
-            }}
-          >
-            {saveStatus === 'saving'
-              ? <><span className="spinner" style={{ width: 10, height: 10 }} /> Saving…</>
-              : saveStatus === 'saved' ? '✓ Saved'
-              : saveStatus === 'error' ? '✗ Error'
-              : 'Save'}
-          </button>
+          {/* Center: session title */}
+          <div style={{
+            fontSize: 13, fontWeight: 500, color: '#374151',
+            textAlign: 'center', flex: 1, padding: '0 24px',
+            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+          }}>
+            {sessionTitle}
+          </div>
 
-          <button
-            onClick={() => { dispatch({ type: 'SET_TAB', tab: 3 }); router.push('/dashboard'); }}
-            style={{
-              fontSize: 12, fontWeight: 600, padding: '5px 12px',
-              borderRadius: 7, border: '1px solid var(--border-default)',
-              background: 'var(--bg-elevated)', color: 'var(--text-secondary)',
-              cursor: 'pointer', fontFamily: 'var(--font-body)',
-            }}
-          >
-            Advanced view →
-          </button>
-
-          <button
-            onClick={() => { dispatch({ type: 'RESET_ALL' }); router.push('/dashboard'); }}
-            style={{
-              fontSize: 12, fontWeight: 600, padding: '5px 12px',
-              borderRadius: 7, border: 'none',
-              background: 'var(--accent)', color: '#fff',
-              cursor: 'pointer', fontFamily: 'var(--font-body)',
-            }}
-          >
-            + New session
-          </button>
-        </div>
-      </div>
-
-      {/* ── MAIN CANVAS (scrollable) ── */}
-      <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
-        <div style={{ maxWidth: 760, margin: '0 auto', padding: '32px 40px 140px' }}>
-
-          {SECTION_CONFIG.map(({ key, label, description }) => {
-            const items = sectionItems[key];
-            if (items.length === 0) return null;
-
-            return (
-              <div key={key} style={{ marginBottom: 36 }}>
-                {/* Section divider */}
-                <div style={{
-                  display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16,
-                }}>
-                  <div style={{ flex: 1, height: '0.5px', background: 'var(--border-subtle)' }} />
-                  <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{
-                      fontSize: 10, fontWeight: 800, letterSpacing: '0.1em',
-                      textTransform: 'uppercase',
-                      color: key === 'build-first' ? 'var(--accent)' : 'var(--text-muted)',
-                    }}>
-                      {label}
-                    </span>
-                    <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-                      — {description}
-                    </span>
-                  </div>
-                  <div style={{ flex: 1, height: '0.5px', background: 'var(--border-subtle)' }} />
-                </div>
-
-                {/* Cards */}
-                {key === 'later' ? (
-                  <LaterSection
-                    items={items}
-                    maxScore={maxScore}
-                    cardRefs={cardRefs}
-                    onTicketsChange={(recIdx, tickets) =>
-                      setCardTickets(prev => ({ ...prev, [recIdx]: tickets }))
-                    }
-                    onMoveToSection={(recIdx, section) =>
-                      setHorizonOverrides(prev => ({ ...prev, [recIdx]: section }))
-                    }
-                  />
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    {items.map(({ recIdx, rec }) => (
-                      <RecommendationCard
-                        key={recIdx}
-                        rec={rec}
-                        recIdx={recIdx}
-                        maxScore={maxScore}
-                        defaultExpanded={key === 'build-first'}
-                        ref={(el) => { cardRefs.current[recIdx] = el; }}
-                        onTicketsChange={(tickets) =>
-                          setCardTickets(prev => ({ ...prev, [recIdx]: tickets }))
-                        }
-                        onMoveToSection={(section) =>
-                          setHorizonOverrides(prev => ({ ...prev, [recIdx]: section }))
-                        }
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-
-          {/* AI response card */}
-          {(aiResponse || aiLoading) && (
-            <div
-              className="animate-fade-in"
+          {/* Right: actions */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+            <TopBarBtn
+              label="↺ New session"
+              onClick={() => { dispatch({ type: 'RESET_ALL' }); router.push('/dashboard'); }}
+            />
+            <TopBarBtn
+              label={saveStatus === 'saving' ? 'Saving…' : saveStatus === 'saved' ? '✓ Saved' : 'Save'}
+              onClick={handleSave}
+              disabled={saveStatus === 'saving'}
+            />
+            <TopBarBtn
+              label={shareStatus === 'sharing' ? 'Sharing…' : shareStatus === 'done' ? '✓ Copied' : 'Share →'}
+              onClick={handleShare}
+              disabled={!state.currentSessionId}
+            />
+            <button
+              onClick={() => { if (!isPro) { setShowUpgrade(true); return; } void pushAll(); }}
               style={{
-                marginTop: 12,
-                background: 'var(--bg-surface)',
-                border: '1px solid var(--border-default)',
-                borderRadius: 'var(--radius-xl)',
-                padding: '16px 20px',
-                boxShadow: 'var(--shadow-sm)',
+                fontSize: 12, fontWeight: 700,
+                background: '#6C63FF', color: '#fff', border: 'none',
+                borderRadius: 6, padding: '6px 14px', cursor: 'pointer',
+                fontFamily: 'var(--font-body)', transition: 'opacity 0.15s',
               }}
             >
+              Push all to Jira →
+            </button>
+            <button
+              onClick={() => router.push('/dashboard')}
+              style={{
+                fontSize: 12, color: '#6C63FF', background: 'none', border: 'none',
+                cursor: 'pointer', fontFamily: 'var(--font-body)',
+              }}
+            >
+              Track outcomes →
+            </button>
+          </div>
+        </div>
+
+        {/* ── SCROLLABLE CENTER CANVAS ── */}
+        <div
+          style={{
+            flex: 1, overflowY: 'auto', overflowX: 'hidden',
+            marginRight: rightOffset,
+            transition: 'margin-right 0.25s cubic-bezier(0.4,0,0.2,1)',
+          }}
+        >
+          <div style={{ padding: '40px 48px 120px' }}>
+
+            {/* Canvas header */}
+            <div style={{ marginBottom: 32 }}>
               <div style={{
-                fontSize: 10, fontWeight: 700, letterSpacing: '0.08em',
-                textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 8,
+                fontSize: 11, fontWeight: 600, letterSpacing: '0.1em',
+                textTransform: 'uppercase', color: '#9CA3AF', marginBottom: 8,
               }}>
-                ProdAI
+                WHAT TO BUILD NEXT
               </div>
-              {aiLoading ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-muted)', fontSize: 13 }}>
-                  <span className="spinner" style={{ width: 12, height: 12 }} />
-                  Thinking…
-                </div>
-              ) : (
-                <div style={{
-                  fontSize: 13.5, color: 'var(--text-secondary)',
-                  lineHeight: 1.65, whiteSpace: 'pre-wrap',
-                }}>
-                  {aiResponse?.text}
-                </div>
-              )}
-              {!aiLoading && (
-                <button
-                  onClick={() => setAiResponse(null)}
-                  style={{
-                    marginTop: 10, fontSize: 11, color: 'var(--text-muted)',
-                    background: 'none', border: 'none', cursor: 'pointer',
-                    fontFamily: 'var(--font-body)', padding: 0,
-                  }}
-                >
-                  Dismiss
-                </button>
-              )}
+              <p style={{ fontSize: 14, color: '#6B7280', margin: 0 }}>
+                Based on {state.feedbackItems.length} customer signal{state.feedbackItems.length !== 1 ? 's' : ''},
+                here are your top priorit{recs.length !== 1 ? 'ies' : 'y'} for this sprint.
+              </p>
             </div>
-          )}
+
+            {/* Section cards */}
+            {SECTION_CONFIG.map(({ key, label }, sectionIdx) => {
+              const items = sectionItems[key];
+              if (items.length === 0) return null;
+
+              return (
+                <div key={key}>
+                  {sectionIdx > 0 && (
+                    <SectionDivider
+                      sectionKey={key}
+                      label={label}
+                      isDropTarget={draggingIdx !== null}
+                      onDragOver={handleDragOver}
+                      onDrop={e => handleDropOnSection(e, key)}
+                    />
+                  )}
+
+                  {sectionIdx === 0 && (
+                    <div style={{ marginBottom: 16 }}>
+                      <SectionDivider
+                        sectionKey={key}
+                        label={label}
+                        isDropTarget={draggingIdx !== null}
+                        onDragOver={handleDragOver}
+                        onDrop={e => handleDropOnSection(e, key)}
+                      />
+                    </div>
+                  )}
+
+                  {/* Later section: collapsed by default */}
+                  {key === 'later' && !laterExpanded ? (
+                    <button
+                      onClick={() => setLaterExpanded(true)}
+                      style={{
+                        width: '100%', textAlign: 'left',
+                        background: '#fff', border: '0.5px solid #E5E7EB',
+                        borderRadius: 8, padding: '14px 20px',
+                        cursor: 'pointer', fontFamily: 'var(--font-body)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                        transition: 'border-color 0.15s',
+                        marginBottom: 12,
+                      }}
+                      onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = '#D1D5DB'; }}
+                      onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = '#E5E7EB'; }}
+                    >
+                      <span style={{ fontSize: 13, color: '#6B7280' }}>
+                        <span style={{ color: '#374151', fontWeight: 600 }}>⚪ {items.length} more</span>
+                        {' — '}
+                        <span style={{ fontSize: 12.5 }}>
+                          {items.slice(0, 3).map(({ rec }) => rec.feature).join(' · ')}
+                          {items.length > 3 ? ` · +${items.length - 3} more` : ''}
+                        </span>
+                      </span>
+                      <span style={{ fontSize: 12, color: '#9CA3AF', flexShrink: 0, marginLeft: 12 }}>
+                        Show all ↓
+                      </span>
+                    </button>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 12 }}>
+                      {items.map(({ recIdx, rec }) => (
+                        <div
+                          key={recIdx}
+                          ref={el => { cardScrollRefs.current[recIdx] = el; }}
+                        >
+                          <RecommendationCard
+                            rec={rec}
+                            recIdx={recIdx}
+                            maxScore={maxScore}
+                            section={getSection(recIdx)}
+                            spec={cardSpecs[recIdx] ?? null}
+                            specLoading={!!cardSpecLoading[recIdx]}
+                            specError={cardSpecErrors[recIdx] ?? ''}
+                            tickets={cardTickets[recIdx] ?? []}
+                            ticketsLoading={!!cardTicketsLoading[recIdx]}
+                            ticketsError={cardTicketsErrors[recIdx] ?? ''}
+                            prd={cardPrds[recIdx] ?? null}
+                            prdLoading={!!cardPrdLoading[recIdx]}
+                            jiraStatus={cardJiraStatus[recIdx] ?? 'idle'}
+                            jiraPushed={cardJiraPushed[recIdx] ?? 0}
+                            isExpanded={expandedCards.has(recIdx)}
+                            isPrdExpanded={prdExpandedCards.has(recIdx)}
+                            isActivePanel={rightPanelRecIdx === recIdx && rightPanelOpen}
+                            isManuallyMoved={manuallyMoved.has(recIdx)}
+                            onToggleExpand={() => setExpandedCards(prev => {
+                              const next = new Set(prev);
+                              next.has(recIdx) ? next.delete(recIdx) : next.add(recIdx);
+                              return next;
+                            })}
+                            onOpenPanel={() => openPanel(recIdx)}
+                            onGenerateSpec={() => void generateSpec(recIdx)}
+                            onRetrySpec={() => {
+                              setCardSpecErrors(prev => ({ ...prev, [recIdx]: '' }));
+                              setCardSpecs(prev => { const n = { ...prev }; delete n[recIdx]; return n; });
+                              void generateSpec(recIdx);
+                            }}
+                            onGenerateTickets={() => void generateTickets(recIdx)}
+                            onGeneratePrd={() => void generatePrd(recIdx)}
+                            onTogglePrd={() => setPrdExpandedCards(prev => {
+                              const next = new Set(prev);
+                              next.has(recIdx) ? next.delete(recIdx) : next.add(recIdx);
+                              return next;
+                            })}
+                            onPushToJira={() => void pushToJira(recIdx)}
+                            onCopyForCursor={() => void copyForCursor(recIdx)}
+                            onCopyForClaude={() => void copyForClaude(recIdx)}
+                            onMoveToSection={section => {
+                              setHorizonOverrides(prev => ({ ...prev, [recIdx]: section }));
+                              setManuallyMoved(prev => new Set([...prev, recIdx]));
+                              showToast(`Moved to ${section.replace('-', ' ')}`);
+                            }}
+                            onResetSection={() => {
+                              setHorizonOverrides(prev => {
+                                const next = { ...prev }; delete next[recIdx]; return next;
+                              });
+                              setManuallyMoved(prev => {
+                                const next = new Set(prev); next.delete(recIdx); return next;
+                              });
+                            }}
+                            onDragStart={e => handleDragStart(e, recIdx)}
+                          />
+                        </div>
+                      ))}
+                      {key === 'later' && laterExpanded && (
+                        <button
+                          onClick={() => setLaterExpanded(false)}
+                          style={{
+                            fontSize: 12, color: '#9CA3AF', background: 'none', border: 'none',
+                            cursor: 'pointer', fontFamily: 'var(--font-body)', padding: '4px 0',
+                            textAlign: 'left',
+                          }}
+                        >
+                          ↑ Collapse later
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {/* AI response card */}
+            {(aiResponse || aiLoading) && (
+              <div
+                className="animate-fade-in"
+                style={{
+                  marginTop: 16,
+                  background: '#fff', border: '0.5px solid #E5E7EB',
+                  borderRadius: 12, padding: '16px 20px',
+                  boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
+                }}
+              >
+                <div style={{
+                  fontSize: 10, fontWeight: 700, letterSpacing: '0.08em',
+                  textTransform: 'uppercase', color: '#6C63FF', marginBottom: 8,
+                }}>
+                  🤖 ProdAI says
+                </div>
+                {aiLoading ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#9CA3AF', fontSize: 13 }}>
+                    <span className="spinner" style={{ width: 12, height: 12 }} />
+                    Thinking…
+                  </div>
+                ) : (
+                  <>
+                    <div style={{ fontSize: 13.5, color: '#374151', lineHeight: 1.65, whiteSpace: 'pre-wrap' }}>
+                      {aiResponse?.text}
+                    </div>
+                    <button
+                      onClick={() => setAiResponse(null)}
+                      style={{ marginTop: 10, fontSize: 11, color: '#9CA3AF', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-body)', padding: 0 }}
+                    >
+                      Dismiss
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* ── BOTTOM BAR (fixed) ── */}
-      <div style={{
-        position: 'fixed', bottom: 0, left: 0, right: 0,
-        height: 64, flexShrink: 0,
-        background: 'var(--bg-surface)',
-        borderTop: '1px solid var(--border-subtle)',
-        display: 'flex', alignItems: 'center',
-        padding: '0 40px',
-        zIndex: 100,
-        backdropFilter: 'blur(12px)',
-      }}>
-        <div style={{ maxWidth: 760, margin: '0 auto', width: '100%', display: 'flex', gap: 10 }}>
-          <input
-            type="text"
-            className="input"
-            placeholder='Ask a follow-up — "move auth redesign to later" · "generate spec for X" · "push all to Jira"'
-            value={followUp}
-            onChange={e => setFollowUp(e.target.value)}
-            onKeyDown={e => {
-              if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void handleFollowUp(); }
-            }}
-            style={{ flex: 1, fontSize: 13 }}
-          />
-          <button
-            className="btn-primary"
-            onClick={() => void handleFollowUp()}
-            disabled={!followUp.trim() || aiLoading}
-            style={{ gap: 6, padding: '8px 20px', flexShrink: 0 }}
-          >
-            {aiLoading && <span className="spinner" style={{ width: 11, height: 11 }} />}
-            Send →
-          </button>
-        </div>
-      </div>
+      {/* ── RIGHT PANEL ── */}
+      <RightPanel
+        open={rightPanelOpen}
+        rec={panelRec}
+        recIdx={rightPanelRecIdx}
+        displayScore={panelDisplayScore}
+        activeTab={rightPanelTab}
+        spec={rightPanelRecIdx !== null ? (cardSpecs[rightPanelRecIdx] ?? null) : null}
+        specLoading={rightPanelRecIdx !== null ? !!cardSpecLoading[rightPanelRecIdx] : false}
+        specError={rightPanelRecIdx !== null ? (cardSpecErrors[rightPanelRecIdx] ?? '') : ''}
+        tickets={rightPanelRecIdx !== null ? (cardTickets[rightPanelRecIdx] ?? []) : []}
+        ticketsLoading={rightPanelRecIdx !== null ? !!cardTicketsLoading[rightPanelRecIdx] : false}
+        prd={rightPanelRecIdx !== null ? (cardPrds[rightPanelRecIdx] ?? null) : null}
+        prdLoading={rightPanelRecIdx !== null ? !!cardPrdLoading[rightPanelRecIdx] : false}
+        jiraStatus={rightPanelRecIdx !== null ? (cardJiraStatus[rightPanelRecIdx] ?? 'idle') : 'idle'}
+        jiraPushed={rightPanelRecIdx !== null ? (cardJiraPushed[rightPanelRecIdx] ?? 0) : 0}
+        onTabChange={tab => {
+          setRightPanelTab(tab);
+          if (rightPanelRecIdx !== null) {
+            if (tab === 'dev-tasks' && !(cardTickets[rightPanelRecIdx]?.length) && !cardTicketsLoading[rightPanelRecIdx] && cardSpecs[rightPanelRecIdx]) {
+              void generateTickets(rightPanelRecIdx);
+            }
+            if (tab === 'prd' && !cardPrds[rightPanelRecIdx] && !cardPrdLoading[rightPanelRecIdx] && cardSpecs[rightPanelRecIdx]) {
+              void generatePrd(rightPanelRecIdx);
+            }
+          }
+        }}
+        onClose={() => setRightPanelOpen(false)}
+        onGenerateSpec={() => rightPanelRecIdx !== null && void generateSpec(rightPanelRecIdx)}
+        onGenerateTickets={() => rightPanelRecIdx !== null && void generateTickets(rightPanelRecIdx)}
+        onGeneratePrd={() => rightPanelRecIdx !== null && void generatePrd(rightPanelRecIdx)}
+        onPushToJira={() => rightPanelRecIdx !== null && void pushToJira(rightPanelRecIdx)}
+        onCopyForCursor={() => rightPanelRecIdx !== null && void copyForCursor(rightPanelRecIdx)}
+        onCopyForClaude={() => rightPanelRecIdx !== null && void copyForClaude(rightPanelRecIdx)}
+      />
+
+      {/* ── FOLLOW-UP BAR ── */}
+      <FollowUpBar
+        leftOffset={LEFT_PANEL_WIDTH}
+        rightOffset={rightOffset}
+        loading={aiLoading}
+        onSubmit={text => void handleFollowUp(text)}
+      />
     </div>
+  );
+}
+
+/* ── Top bar button ── */
+function TopBarBtn({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      style={{
+        fontSize: 12, fontWeight: 500,
+        color: '#374151', background: '#fff',
+        border: '0.5px solid #E5E7EB', borderRadius: 6,
+        padding: '6px 12px', cursor: disabled ? 'default' : 'pointer',
+        fontFamily: 'var(--font-body)', opacity: disabled ? 0.5 : 1,
+        transition: 'border-color 0.12s',
+      }}
+      onMouseEnter={e => { if (!disabled) (e.currentTarget as HTMLButtonElement).style.borderColor = '#D1D5DB'; }}
+      onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = '#E5E7EB'; }}
+    >
+      {label}
+    </button>
   );
 }
