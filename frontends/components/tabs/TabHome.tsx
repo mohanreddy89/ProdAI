@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useCallback, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { useApp } from '@/contexts/AppContext';
 import { detectIntent } from '@/lib/intentDetector';
 import { runAnalysis } from '@/lib/pipeline/runAnalysis';
@@ -166,6 +167,7 @@ function CapabilityStrip() {
 /* ── Main component ── */
 export default function TabHome() {
   const { state, dispatch } = useApp();
+  const router = useRouter();
   const fileInputRef    = useRef<HTMLInputElement>(null);
   const textareaRef     = useRef<HTMLTextAreaElement>(null);
   const jiraTextareaRef = useRef<HTMLTextAreaElement>(null);
@@ -281,6 +283,9 @@ export default function TabHome() {
       dispatch({ type: 'SET_PIPELINE_STAGE', payload: 'complete' });
       dispatch({ type: 'SET_PIPELINE_RUNNING', payload: false });
 
+      // Navigate to canvas — don't wait for auto-save
+      router.push('/dashboard/canvas');
+
       // Auto-save to Supabase so the session appears in sidebar history immediately
       try {
         const themes = (analysisResult as any).key_themes;
@@ -313,7 +318,7 @@ export default function TabHome() {
       dispatch({ type: 'SET_PIPELINE_RUNNING', payload: false });
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pipelineRunning, jiraInput, state.jiraTickets]);
+  }, [pipelineRunning, jiraInput, state.jiraTickets, router]);
 
   function handleFollowUp() {
     const q = followUpInput.trim();
