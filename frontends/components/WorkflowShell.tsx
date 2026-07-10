@@ -191,21 +191,15 @@ export function WorkflowShell({ children }: { children: ReactNode }) {
 
   // Not on a strategic tab — render children transparently
   if (!isOnWorkflowTab) {
-    return (
-      <>
-        {savedSessionId && (
-          <ResumeBanner onResume={() => resumeSession(savedSessionId)} />
-        )}
-        {children}
-      </>
-    );
+    return <>{children}</>;
   }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
 
-      {savedSessionId && (
-        <ResumeBanner onResume={() => resumeSession(savedSessionId)} />
+      {/* ResumeBanner removed — sessions now route directly to canvas */}
+      {false && savedSessionId && (
+        <ResumeBanner onResume={() => resumeSession(savedSessionId!)} />
       )}
 
       {/* ── Workflow tracker ──────────────────────────────────────────────── */}

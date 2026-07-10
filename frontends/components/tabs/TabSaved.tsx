@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { useApp } from '@/contexts/AppContext';
 import { usePlan } from '@/hooks/usePlan';
 import UpgradeModal from '@/components/UpgradeModal';
@@ -14,6 +15,7 @@ const typeStyle: Record<string, { bg: string; color: string }> = {
 
 export default function TabSaved() {
   const { state, dispatch } = useApp();
+  const router = useRouter();
   const { isPro } = usePlan();
   const [analyses, setAnalyses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -81,7 +83,13 @@ export default function TabSaved() {
       dispatch({ type: 'SET_FEEDBACK', items: feedback || [] });
       dispatch({ type: 'SET_JIRA', tickets: tickets || [] });
       dispatch({ type: 'SET_ANALYSIS_NAME', name: a.name });
-      dispatch({ type: 'SET_TAB', tab: 1 });
+      dispatch({ type: 'SET_CURRENT_SESSION', id: a.id });
+      // Go to canvas if recs exist, else Home entry point
+      if ((recs || []).length > 0) {
+        router.push('/dashboard/canvas');
+      } else {
+        dispatch({ type: 'SET_TAB', tab: 0 });
+      }
     } catch (e: any) {
       setError('Failed to load analysis: ' + e.message);
     }
