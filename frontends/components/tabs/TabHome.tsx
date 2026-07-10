@@ -187,7 +187,6 @@ export default function TabHome() {
   }, [state.focusTarget]);
   const [pipelineError, setPipelineError] = useState('');
   const hasFeedback = state.feedbackItems.length > 0;
-  const hasJira     = state.jiraTickets.length > 0;
   const hasAnalysis = !!state.analysisResult;
   const hasRecs     = state.recommendations.length > 0;
   const { pipelineRunning, pipelineStage } = state;
@@ -229,16 +228,17 @@ export default function TabHome() {
     setPipelineError('');
     const intent = detectIntent(trimmed);
 
-    /* Explicit command routing — only when no feedback items were detected */
+    /* PRD requirements → route to PRD generator */
+    if (intent.type === 'command' && /\bprd\b/i.test(trimmed)) {
+      go(10); return;
+    }
+
+    /* Explicit command — only when no feedback items were detected */
     if (intent.type === 'command') {
-      if (/roadmap/i.test(trimmed))        { go(4);  return; }
-      if (/\bprd\b/i.test(trimmed))        { go(10); return; }
-      if (/\bspec\b/i.test(trimmed))       { go(5);  return; }
-      if (/ticket/i.test(trimmed))         { go(11); return; }
       /* No keyword matched — fall through and run the pipeline anyway */
     }
 
-    /* Pure question with no feedback → Ask AI */
+    /* Pure question with no feedback → Ask AI tab */
     if (intent.type === 'question') {
       dispatch({ type: 'SET_PENDING_QUESTION', payload: trimmed });
       go(7);
@@ -317,19 +317,11 @@ export default function TabHome() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pipelineRunning, jiraInput, state.jiraTickets, router]);
 
-  /* Resume destination — furthest completed step, null when nothing to resume */
-  const resumeTab = (() => {
-    if (hasRecs)                          return 3;
-    if (hasAnalysis)                      return 2;
-    if (hasFeedback || hasJira)           return 1;
-    return null;
-  })();
-
   return (
     <div className="animate-fade-up" style={{ maxWidth: 700 }}>
 
-      {/* ── Incomplete session banner — only when there's data to resume and no active saved session ── */}
-      {resumeTab !== null && isIdle && !state.currentSessionId && (
+      {/* ── Active session banner — continue to canvas ── */}
+      {hasRecs && isIdle && (
         <div style={{
           display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
           background: 'rgba(91,76,245,0.06)',
@@ -342,23 +334,22 @@ export default function TabHome() {
             <Icons.Lightning />
             <div>
               <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
-                You have an incomplete workflow session
+                {state.currentAnalysisName || 'Your analysis is ready'}
               </span>
               <span style={{ fontSize: 12, color: 'var(--text-muted)', marginLeft: 8 }}>
                 {[
                   hasFeedback && `${state.feedbackItems.length} feedback items`,
-                  hasJira     && `${state.jiraTickets.length} tickets`,
-                  hasAnalysis && 'analysis ready',
+                  `${state.recommendations.length} priorities identified`,
                 ].filter(Boolean).join(' · ')}
               </span>
             </div>
           </div>
           <button
             className="btn-secondary"
-            onClick={() => go(resumeTab!)}
+            onClick={() => router.push('/dashboard/canvas')}
             style={{ gap: 5, fontSize: 12, padding: '5px 12px', flexShrink: 0 }}
           >
-            Resume <Icons.ArrowRight />
+            Open canvas <Icons.ArrowRight />
           </button>
         </div>
       )}
@@ -488,22 +479,21 @@ export default function TabHome() {
         </div>
       </div>
 
-      {/* ── Pipeline progress — single updating line ── */}
+      {/* ── Pipeline progress (inline, only while running) ── */}
       {showProgress && !showResults && (
         <div style={{
           display: 'flex', alignItems: 'center', gap: 10,
-          padding: '14px 18px', marginBottom: 20,
-          background: 'var(--bg-surface)',
-          border: '1px solid var(--border-default)',
-          borderRadius: 'var(--radius-xl)',
-          boxShadow: 'var(--shadow-sm)',
+          padding: '12px 16px', marginBottom: 16,
+          background: 'rgba(91,76,245,0.05)',
+          border: '1px solid rgba(91,76,245,0.15)',
+          borderRadius: 'var(--radius-lg)',
         }} className="animate-fade-in">
-          <span className="spinner" style={{ width: 14, height: 14, flexShrink: 0 }} />
-          <span style={{ fontSize: 14, color: 'var(--text-secondary)', fontWeight: 500 }}>
+          <span className="spinner" style={{ width: 13, height: 13, flexShrink: 0 }} />
+          <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 500 }}>
             {pipelineStage === 'parsing'   && 'Reading your feedback…'}
-            {pipelineStage === 'analysing' && `Finding patterns across ${state.feedbackItems.length || ''} items…`}
-            {pipelineStage === 'scoring'   && 'Scoring priorities…'}
-            {pipelineStage !== 'parsing' && pipelineStage !== 'analysing' && pipelineStage !== 'scoring' && 'Building your answer…'}
+            {pipelineStage === 'analysing' && `Analysing ${state.feedbackItems.length || ''} items…`}
+            {pipelineStage === 'scoring'   && 'Scoring priorities with RICE…'}
+            {pipelineStage !== 'parsing' && pipelineStage !== 'analysing' && pipelineStage !== 'scoring' && 'Almost done…'}
           </span>
         </div>
       )}

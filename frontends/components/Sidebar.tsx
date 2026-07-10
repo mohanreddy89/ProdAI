@@ -135,11 +135,7 @@ const Icon = {
 
 /* ── Nav items ── */
 const NAV_ITEMS = [
-  { id: 0,  Icon: Icon.Home,      label: 'Home'          },
-  { id: 10, Icon: Icon.PRD,       label: 'PRD Generator' },
-  { id: 11, Icon: Icon.DevTicket, label: 'Dev Tickets'   },
-  { id: 7,  Icon: Icon.Ask,       label: 'Ask AI'        },
-  { id: 13, Icon: Icon.Outcome,   label: 'Outcomes'      },
+  { id: 0, Icon: Icon.Home, label: 'Home' },
 ];
 
 /* ── NavBtn with tooltip ── */
@@ -442,10 +438,14 @@ export default function Sidebar({ highlightTab }: { highlightTab?: number | null
         roadmap:         parse(a.roadmap,  []),
       });
 
-      // Always land on Home so the results card is immediately visible
-      dispatch({ type: 'SET_TAB', tab: 0 });
-
       setSessionsOpen(false);
+
+      // If session has recommendations, go straight to canvas
+      if (recommendations.length > 0) {
+        router.push('/dashboard/canvas');
+      } else {
+        dispatch({ type: 'SET_TAB', tab: 0 });
+      }
     } catch {}
     setLoadingId(null);
   }
