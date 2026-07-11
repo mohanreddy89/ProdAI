@@ -135,7 +135,8 @@ const Icon = {
 
 /* ── Nav items ── */
 const NAV_ITEMS = [
-  { id: 0, Icon: Icon.Home, label: 'Home' },
+  { id: 0,  Icon: Icon.Home, label: 'Home'          },
+  { id: 10, Icon: Icon.PRD,  label: 'PRD Generator' },
 ];
 
 /* ── NavBtn with tooltip ── */

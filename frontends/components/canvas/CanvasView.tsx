@@ -734,6 +734,9 @@ export default function CanvasView() {
               prd={cardPrds[prdCanvasRecIdx]}
               recFeature={recs[prdCanvasRecIdx]?.feature ?? ''}
               onBack={() => setPrdCanvasRecIdx(null)}
+              isPro={isPro}
+              onShowUpgrade={() => { setUpgradeFeature('Generate Dev Tickets'); setShowUpgrade(true); }}
+              onUpdate={updatedPrd => setCardPrds(prev => ({ ...prev, [prdCanvasRecIdx]: updatedPrd }))}
               onExportMarkdown={async () => {
                 const md = prdToMarkdown(cardPrds[prdCanvasRecIdx]);
                 await navigator.clipboard.writeText(md).catch(() => {});
@@ -846,11 +849,7 @@ export default function CanvasView() {
                                 return next;
                               })}
                               onOpenPanel={() => openPanel(recIdx)}
-                              onOpenPanelPrd={() => {
-                                openPanelPrd(recIdx);
-                                // Also set up canvas view for when PRD is ready
-                                setPrdCanvasRecIdx(recIdx);
-                              }}
+                              onOpenPanelPrd={() => { void generatePrdFull(recIdx); }}
                               onGenerateSpec={() => void generateSpec(recIdx)}
                               onRetrySpec={() => {
                                 setCardSpecErrors(prev => ({ ...prev, [recIdx]: '' }));
