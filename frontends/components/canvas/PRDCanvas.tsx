@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import type { PRDDocument } from '@/lib/types';
 import { prdToMarkdown, buildDevTicketsPrompt, extractJson } from '@/lib/prompts';
-import { aiApi } from '@/lib/api';
+import { aiApi, jiraApi } from '@/lib/api';
 
 interface Props {
   prd: PRDDocument;
@@ -151,6 +151,10 @@ export default function PRDCanvas({ prd, recFeature, onBack, onExportMarkdown, i
   const [devTickets,        setDevTickets]        = useState<any[]>([]);
   const [devTicketsLoading, setDevTicketsLoading] = useState(false);
   const [devTicketsError,   setDevTicketsError]   = useState('');
+  const [jiraLoading,       setJiraLoading]       = useState(false);
+  const [jiraPushed,        setJiraPushed]        = useState(0);
+  const [jiraDone,          setJiraDone]          = useState(false);
+  const [jiraError,         setJiraError]         = useState('');
   const [toast,             setToast]             = useState<string | null>(null);
 
   useEffect(() => { setEditedPrd({ ...prd }); }, [prd]);
@@ -175,7 +179,6 @@ export default function PRDCanvas({ prd, recFeature, onBack, onExportMarkdown, i
   }
 
   async function generateDevTickets() {
-    if (!isPro) { onShowUpgrade?.(); return; }
     if (devTicketsLoading) return;
     setDevTicketsLoading(true);
     setDevTicketsError('');
@@ -188,11 +191,45 @@ export default function PRDCanvas({ prd, recFeature, onBack, onExportMarkdown, i
       const raw = extractJson(content);
       const tickets: any[] = Array.isArray(raw) ? raw : (raw?.tickets ?? []);
       setDevTickets(tickets);
+      setJiraDone(false);
+      setJiraPushed(0);
       showToast(`✓ ${tickets.length} dev tickets generated`);
     } catch (e: any) {
       setDevTicketsError(e.message || 'Failed to generate tickets.');
     } finally {
       setDevTicketsLoading(false);
+    }
+  }
+
+  async function pushToJira() {
+    if (!isPro) { onShowUpgrade?.(); return; }
+    if (jiraLoading || jiraDone || devTickets.length === 0) return;
+    setJiraLoading(true);
+    setJiraError('');
+    setJiraPushed(0);
+    try {
+      let pushed = 0;
+      for (const ticket of devTickets) {
+        await jiraApi.create({
+          title: ticket.title,
+          description: [
+            ticket.description || '',
+            ticket.team ? `\nTeam: ${ticket.team}` : '',
+            ticket.story_points ? `Story Points: ${ticket.story_points}` : '',
+          ].filter(Boolean).join('\n'),
+          priority: ticket.priority,
+          acceptanceCriteria: ticket.acceptance_criteria,
+          ticketType: ticket.type,
+        });
+        pushed++;
+        setJiraPushed(pushed);
+      }
+      setJiraDone(true);
+      showToast(`✓ ${pushed} tickets pushed to Jira`);
+    } catch (e: any) {
+      setJiraError(e.message || 'Jira push failed.');
+    } finally {
+      setJiraLoading(false);
     }
   }
 
@@ -263,21 +300,48 @@ export default function PRDCanvas({ prd, recFeature, onBack, onExportMarkdown, i
             active={editMode}
           />
           <TopBarBtn label="Export Markdown →" onClick={handleExport} />
+          {/* Generate Dev Tickets — FREE */}
           <button
             onClick={generateDevTickets}
             disabled={devTicketsLoading}
             style={{
-              fontSize: 12, fontWeight: 700,
-              background: '#6C63FF', color: '#fff', border: 'none',
-              borderRadius: 6, padding: '6px 14px', cursor: devTicketsLoading ? 'default' : 'pointer',
+              fontSize: 12, fontWeight: 600,
+              background: devTickets.length > 0 ? '#F0FDF4' : '#F5F3FF',
+              color: devTickets.length > 0 ? '#15803D' : '#6C63FF',
+              border: `0.5px solid ${devTickets.length > 0 ? '#86EFAC' : 'rgba(108,99,255,0.35)'}`,
+              borderRadius: 6, padding: '6px 14px',
+              cursor: devTicketsLoading ? 'default' : 'pointer',
               fontFamily: 'var(--font-body)', display: 'flex', alignItems: 'center', gap: 6,
-              opacity: devTicketsLoading ? 0.7 : 1, transition: 'opacity 0.15s',
+              opacity: devTicketsLoading ? 0.7 : 1, transition: 'all 0.15s',
             }}
           >
-            {devTicketsLoading && <span className="spinner" style={{ width: 11, height: 11, borderTopColor: '#fff' }} />}
+            {devTicketsLoading && <span className="spinner" style={{ width: 11, height: 11 }} />}
             {devTickets.length > 0 ? `✓ ${devTickets.length} tickets` : 'Generate Dev Tickets →'}
-            {!isPro && <span style={{ fontSize: 10, background: 'rgba(255,255,255,0.2)', borderRadius: 4, padding: '1px 5px', marginLeft: 2 }}>Pro</span>}
           </button>
+          {/* Push to Jira — PRO */}
+          {devTickets.length > 0 && (
+            <button
+              onClick={pushToJira}
+              disabled={jiraLoading || jiraDone}
+              style={{
+                fontSize: 12, fontWeight: 700,
+                background: jiraDone ? '#F0FDF4' : '#6C63FF',
+                color: jiraDone ? '#15803D' : '#fff',
+                border: jiraDone ? '0.5px solid #86EFAC' : 'none',
+                borderRadius: 6, padding: '6px 14px',
+                cursor: (jiraLoading || jiraDone) ? 'default' : 'pointer',
+                fontFamily: 'var(--font-body)', display: 'flex', alignItems: 'center', gap: 6,
+                opacity: jiraLoading ? 0.7 : 1, transition: 'all 0.15s',
+              }}
+            >
+              {jiraLoading
+                ? <><span className="spinner" style={{ width: 11, height: 11, borderTopColor: '#fff' }} /> Pushing {jiraPushed}/{devTickets.length}…</>
+                : jiraDone
+                  ? `✓ Pushed to Jira`
+                  : <>Push to Jira →{!isPro && <span style={{ fontSize: 10, background: 'rgba(255,255,255,0.2)', borderRadius: 3, padding: '1px 5px' }}>Pro</span>}</>
+              }
+            </button>
+          )}
         </div>
       </div>
 
@@ -558,7 +622,7 @@ export default function PRDCanvas({ prd, recFeature, onBack, onExportMarkdown, i
                     onClick={copyTickets}
                     style={{ fontSize: 12, color: '#6C63FF', background: 'none', border: '0.5px solid rgba(108,99,255,0.35)', borderRadius: 6, padding: '4px 12px', cursor: 'pointer', fontFamily: 'var(--font-body)' }}
                   >
-                    Copy all tickets ↗
+                    Copy all ↗
                   </button>
                 )}
               </div>
@@ -570,42 +634,75 @@ export default function PRDCanvas({ prd, recFeature, onBack, onExportMarkdown, i
               )}
 
               {devTicketsError && (
-                <div style={{ fontSize: 13, color: '#DC2626', background: '#FEF2F2', border: '0.5px solid #FECACA', borderRadius: 8, padding: '10px 14px' }}>
+                <div style={{ fontSize: 13, color: '#DC2626', background: '#FEF2F2', border: '0.5px solid #FECACA', borderRadius: 8, padding: '10px 14px', marginBottom: 8 }}>
                   {devTicketsError}
                 </div>
               )}
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {jiraError && (
+                <div style={{ fontSize: 13, color: '#DC2626', background: '#FEF2F2', border: '0.5px solid #FECACA', borderRadius: 8, padding: '10px 14px', marginBottom: 8 }}>
+                  Jira push failed: {jiraError}
+                </div>
+              )}
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {devTickets.map((ticket, i) => {
                   const ts = TICKET_TYPE_STYLE[ticket.type] || TICKET_TYPE_STYLE.Task;
                   return (
-                    <div key={i} style={{ background: '#fff', border: '0.5px solid #E5E7EB', borderRadius: 10, padding: '14px 18px', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                    <div key={i} style={{ background: '#fff', border: '0.5px solid #E5E7EB', borderRadius: 10, padding: '16px 20px', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+                      {/* Row 1: type + priority + team + points */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
                         <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', background: ts.bg, color: ts.color, borderRadius: 4, padding: '2px 7px', flexShrink: 0 }}>
                           {ticket.type || 'Task'}
                         </span>
-                        {ticket.priority && (
-                          <span style={{ fontSize: 10, color: '#9CA3AF', fontWeight: 600 }}>{ticket.priority}</span>
+                        {ticket.id && (
+                          <span style={{ fontSize: 10, color: '#9CA3AF', fontFamily: 'monospace', flexShrink: 0 }}>{ticket.id}</span>
                         )}
-                        {ticket.estimate && (
-                          <span style={{ fontSize: 10, color: '#6C63FF', fontFamily: 'monospace', marginLeft: 'auto', flexShrink: 0 }}>{ticket.estimate}</span>
+                        {ticket.priority && (
+                          <span style={{
+                            fontSize: 10, fontWeight: 600, padding: '1px 7px', borderRadius: 4,
+                            background: ticket.priority === 'High' ? '#FEF2F2' : ticket.priority === 'Medium' ? '#FFF7ED' : '#F9FAFB',
+                            color: ticket.priority === 'High' ? '#DC2626' : ticket.priority === 'Medium' ? '#EA580C' : '#6B7280',
+                            border: `0.5px solid ${ticket.priority === 'High' ? '#FECACA' : ticket.priority === 'Medium' ? '#FED7AA' : '#E5E7EB'}`,
+                            flexShrink: 0,
+                          }}>
+                            {ticket.priority}
+                          </span>
+                        )}
+                        {ticket.team && (
+                          <span style={{ fontSize: 10, fontWeight: 600, padding: '1px 8px', borderRadius: 4, background: '#EFF6FF', color: '#1D4ED8', border: '0.5px solid #BFDBFE', flexShrink: 0 }}>
+                            👤 {ticket.team}
+                          </span>
+                        )}
+                        {ticket.story_points != null && ticket.story_points > 0 && (
+                          <span style={{ fontSize: 10, color: '#6C63FF', fontFamily: 'monospace', marginLeft: 'auto', flexShrink: 0, background: '#F5F3FF', borderRadius: 4, padding: '2px 7px' }}>
+                            {ticket.story_points} pts
+                          </span>
                         )}
                       </div>
-                      <div style={{ fontSize: 13.5, fontWeight: 600, color: '#111827', marginBottom: 4, lineHeight: 1.4 }}>
+
+                      {/* Title */}
+                      <div style={{ fontSize: 13.5, fontWeight: 700, color: '#111827', marginBottom: 6, lineHeight: 1.4 }}>
                         {ticket.title}
                       </div>
+
+                      {/* Description */}
                       {ticket.description && (
-                        <div style={{ fontSize: 12.5, color: '#6B7280', lineHeight: 1.55, marginBottom: 6 }}>
+                        <div style={{ fontSize: 13, color: '#4B5563', lineHeight: 1.6, marginBottom: 10, paddingLeft: 0 }}>
                           {ticket.description}
                         </div>
                       )}
+
+                      {/* Acceptance Criteria */}
                       {ticket.acceptance_criteria?.length > 0 && (
-                        <div style={{ marginTop: 6 }}>
-                          <div style={{ fontSize: 10, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>AC</div>
+                        <div style={{ background: '#F9FAFB', borderRadius: 6, padding: '10px 12px' }}>
+                          <div style={{ fontSize: 10, fontWeight: 700, color: '#6B7280', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 6 }}>
+                            Acceptance Criteria
+                          </div>
                           {ticket.acceptance_criteria.map((ac: string, j: number) => (
-                            <div key={j} style={{ display: 'flex', gap: 6, marginBottom: 3, alignItems: 'flex-start' }}>
-                              <span style={{ color: '#00D4AA', fontSize: 11, flexShrink: 0, marginTop: 2 }}>✓</span>
-                              <span style={{ fontSize: 12, color: '#374151', lineHeight: 1.45 }}>{ac}</span>
+                            <div key={j} style={{ display: 'flex', gap: 8, marginBottom: 4, alignItems: 'flex-start' }}>
+                              <span style={{ color: '#00D4AA', fontSize: 11, flexShrink: 0, marginTop: 2, fontWeight: 700 }}>✓</span>
+                              <span style={{ fontSize: 12.5, color: '#374151', lineHeight: 1.5 }}>{ac}</span>
                             </div>
                           ))}
                         </div>
@@ -617,34 +714,30 @@ export default function PRDCanvas({ prd, recFeature, onBack, onExportMarkdown, i
             </div>
           )}
 
-          {/* ── NO TICKETS YET CTA (when no tickets generated) ── */}
+          {/* ── NO TICKETS YET CTA ── */}
           {devTickets.length === 0 && !devTicketsLoading && (
             <div style={{
               marginTop: 20, padding: '20px 24px',
               background: 'linear-gradient(135deg, rgba(108,99,255,0.05) 0%, rgba(0,212,170,0.04) 100%)',
-              border: '0.5px solid rgba(108,99,255,0.2)',
-              borderRadius: 12,
+              border: '0.5px solid rgba(108,99,255,0.2)', borderRadius: 12,
               display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap',
             }}>
               <div>
                 <div style={{ fontSize: 14, fontWeight: 700, color: '#374151', marginBottom: 3 }}>Ready to build?</div>
                 <div style={{ fontSize: 13, color: '#6B7280' }}>
-                  Turn this PRD into dev-ready tickets with one click.
-                  {!isPro && <span style={{ color: '#6C63FF', fontWeight: 600, marginLeft: 6 }}>Pro feature</span>}
+                  Generate dev tickets from this PRD — free. Push to Jira requires Pro.
                 </div>
               </div>
               <button
                 onClick={generateDevTickets}
                 style={{
-                  fontSize: 13.5, fontWeight: 700,
-                  background: '#6C63FF', color: '#fff', border: 'none',
+                  fontSize: 13.5, fontWeight: 700, background: '#6C63FF', color: '#fff', border: 'none',
                   borderRadius: 8, padding: '10px 20px', cursor: 'pointer',
                   fontFamily: 'var(--font-body)', boxShadow: '0 4px 12px rgba(108,99,255,0.3)',
                   display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', flexShrink: 0,
                 }}
               >
                 Generate Dev Tickets →
-                {!isPro && <span style={{ fontSize: 10, background: 'rgba(255,255,255,0.2)', borderRadius: 3, padding: '1px 5px' }}>Pro</span>}
               </button>
             </div>
           )}

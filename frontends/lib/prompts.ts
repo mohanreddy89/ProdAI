@@ -532,17 +532,19 @@ ${truncated}
 RULES:
 1. Generate 8-12 tickets total as Epics, Stories, and Tasks.
 2. Order: Epics first, then Stories, then Tasks.
-3. Every ticket needs: id, type, title, description, acceptance_criteria, priority, story_points, labels, dependencies.
+3. Every ticket MUST include: id, type, title, description, acceptance_criteria (3+ items in Given/When/Then format), priority, story_points, labels, dependencies, team.
 4. Story points: 1=trivial, 2=small, 3=medium, 5=large, 8=very large.
 5. Include tickets for: DB schema, API, UI, error handling, and tests.
 6. Add epic_id to Stories and Tasks. Add story_id to Tasks.
 7. Sequence correctly: DB before backend, API before frontend, implementation before tests.
+8. team must be one of: "Frontend", "Backend", "Full-stack", "DevOps", "QA", "Data".
+9. description must be 2-4 sentences explaining what to build, why, and key technical notes.
 
 Respond with ONLY a valid JSON array:
 [
-  {"id":"EPIC-1","type":"Epic","title":"Epic title","description":"What this covers","acceptance_criteria":["Given X when Y then Z"],"priority":"High","story_points":0,"labels":["backend"],"dependencies":[]},
-  {"id":"STORY-1","type":"Story","epic_id":"EPIC-1","title":"As a user I can X","description":"User-facing description","acceptance_criteria":["Given X when Y then Z"],"priority":"High","story_points":3,"labels":["frontend"],"dependencies":[]},
-  {"id":"TASK-1","type":"Task","epic_id":"EPIC-1","story_id":"STORY-1","title":"Implement X","description":"What to build","acceptance_criteria":["Given X when Y then Z"],"priority":"High","story_points":2,"labels":["backend"],"dependencies":[]}
+  {"id":"EPIC-1","type":"Epic","title":"Epic title","description":"What this covers and why it matters. Key technical scope and impact.","acceptance_criteria":["Given X when Y then Z","Given A when B then C"],"priority":"High","story_points":0,"labels":["backend"],"dependencies":[],"team":"Backend"},
+  {"id":"STORY-1","type":"Story","epic_id":"EPIC-1","title":"As a user I can X","description":"User-facing description of the feature. Explains what the user needs and how it should behave.","acceptance_criteria":["Given X when Y then Z","Given A when B then C"],"priority":"High","story_points":3,"labels":["frontend"],"dependencies":[],"team":"Frontend"},
+  {"id":"TASK-1","type":"Task","epic_id":"EPIC-1","story_id":"STORY-1","title":"Implement X","description":"What to build technically. Include the specific implementation details and any edge cases.","acceptance_criteria":["Given X when Y then Z","Given A when B then C"],"priority":"High","story_points":2,"labels":["backend"],"dependencies":[],"team":"Backend"}
 ]`,
   };
 }

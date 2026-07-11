@@ -6,8 +6,6 @@ import { aiApi } from '@/lib/api';
 import { buildPRDPrompt, prdToMarkdown, extractJson } from '@/lib/prompts';
 import type { PRDDocument, PRDUserStory, PRDFunctionalReq, PRDAcceptanceCriterion, PRDEdgeCase } from '@/lib/types';
 import PlanGate from '@/components/PlanGate';
-import { usePlan } from '@/hooks/usePlan';
-import UpgradeModal from '@/components/UpgradeModal';
 
 /* ── Icons ── */
 const Icons = {
@@ -201,7 +199,6 @@ function AssumptionFlag() {
 
 export default function TabPRD() {
   const { state, dispatch } = useApp();
-  const { isPro } = usePlan();
 
   function goToJiraTickets() {
     dispatch({ type: 'SET_TAB', tab: 11 });
@@ -219,7 +216,6 @@ export default function TabPRD() {
   const [loading, setLoading]   = useState(false);
   const [error, setError]       = useState('');
   const [copied, setCopied]     = useState(false);
-  const [showUpgrade, setShowUpgrade] = useState(false);
 
   /* ── quality gate state ── */
   const [gateStatus, setGateStatus]               = useState<'idle' | 'soft-warn' | 'blocked'>('idle');
@@ -258,7 +254,6 @@ export default function TabPRD() {
   }
 
   async function generate() {
-    if (!isPro) { setShowUpgrade(true); return; }
     const trimmed = requirement.trim();
     if (!trimmed) return;
 
@@ -344,7 +339,6 @@ export default function TabPRD() {
 
   return (
     <div className="animate-fade-up">
-      {showUpgrade && <UpgradeModal feature="PRD Generator" onClose={() => setShowUpgrade(false)} />}
 
       {/* ── Header ── */}
       <div style={{ marginBottom: 28 }}>
