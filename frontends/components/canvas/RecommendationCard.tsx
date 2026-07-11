@@ -65,6 +65,7 @@ export interface RecommendationCardProps {
   onMoveToSection: (section: SectionKey) => void;
   onResetSection: () => void;
   onDragStart: (e: React.DragEvent) => void;
+  onOpenPanelPrd: () => void;
 }
 
 /* ── RICE Evidence breakdown ── */
@@ -142,7 +143,7 @@ function RiceEvidence({ rec }: { rec: any }) {
 }
 
 export default function RecommendationCard({
-  rec, recIdx, maxScore, section,
+  rec, maxScore, section,
   spec, specLoading, specError,
   tickets, ticketsLoading, ticketsError,
   prd, prdLoading,
@@ -153,7 +154,7 @@ export default function RecommendationCard({
   onGenerateTickets, onGeneratePrd, onTogglePrd,
   onPushToJira, onCopyForCursor, onCopyForClaude,
   onMoveToSection, onResetSection,
-  onDragStart,
+  onDragStart, onOpenPanelPrd,
 }: RecommendationCardProps) {
   const { isPro } = usePlan();
   const [showUpgrade, setShowUpgrade]   = useState(false);
@@ -383,6 +384,21 @@ export default function RecommendationCard({
               }}
             >
               See detail →
+            </button>
+            <button
+              onClick={onOpenPanelPrd}
+              style={{
+                fontSize: 12, fontWeight: 500,
+                color: prd ? '#00D4AA' : '#6C63FF',
+                background: 'none', border: 'none', cursor: 'pointer',
+                fontFamily: 'var(--font-body)', padding: 0,
+                display: 'flex', alignItems: 'center', gap: 4,
+              }}
+              title="Generate PRD for this feature"
+            >
+              {prdLoading
+                ? <><span className="spinner" style={{ width: 9, height: 9 }} /> PRD…</>
+                : prd ? '✓ PRD →' : 'PRD →'}
             </button>
             <button
               onClick={() => { onToggleExpand(); if (!isExpanded && !spec && !specLoading) onGenerateSpec(); }}
