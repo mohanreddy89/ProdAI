@@ -257,27 +257,9 @@ export default function TabPRD() {
     const trimmed = requirement.trim();
     if (!trimmed) return;
 
-    // Gibberish guards
     const words = trimmed.split(/\s+/).filter(Boolean);
-    if (words.length < 3 || trimmed.length < 15) {
-      setError('Please enter a meaningful requirement — at least 3 words describing what you want to build.');
-      return;
-    }
-    if (words.some(w => w.length > 35)) {
-      setError('Input looks like gibberish. Please describe the feature in plain language.');
-      return;
-    }
-    const vowels    = /[aeiouAEIOUyY]/; // y counts as vowel (sync, rhythm, crypt, etc.)
-    const hasLetter = /[a-zA-Z]/;
-    const isAllCaps = (w: string) => /^[^a-z]+$/.test(w); // acronyms/numbers like HTML, 100,000
-    if (words.filter(w => w.length >= 4 && hasLetter.test(w) && !isAllCaps(w) && !vowels.test(w)).length > 0) {
-      setError('Input looks like gibberish. Please describe your requirement in plain English.');
-      return;
-    }
-    const totalLetters = trimmed.replace(/[^a-zA-Z]/g, '').length;
-    const totalVowels  = trimmed.replace(/[^aeiouAEIOUyY]/gi, '').length;
-    if (totalLetters > 10 && totalVowels / totalLetters < 0.15) {
-      setError('Input looks like gibberish. Please describe your requirement in plain English.');
+    if (words.length < 3 || trimmed.length < 10) {
+      setError('Please enter a meaningful requirement — at least a few words describing what you want to build.');
       return;
     }
 
