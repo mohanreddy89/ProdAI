@@ -1460,3 +1460,47 @@ a, button { -webkit-tap-highlight-color: transparent; }
   .mobile-banner  { display: flex; }
   .desktop-only   { display: none; }
 }
+/* Mobile Responsive Layout Fallbacks */
+@media (max-width: 768px) {
+  .responsive-content {
+    padding: 16px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .mobile-banner {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 1000;
+    background-color: #f0f4f8;
+    border-bottom: 1px solid #e0e4ea;
+    padding: 16px 0;
+  }
+
+  .mobile-banner-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .mobile-banner h2 {
+    font-size: 18px;
+    margin: 0;
+    padding: 8px 0 12px;
+  }
+
+  .mobile-banner button {
+    margin-top: 8px;
+    font-size: 16px;
+    border-radius: 50%;
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #ffffff;
+    border: 1px solid #dcdde1;
+  }
+}
